@@ -1,0 +1,17 @@
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: chatops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 8001
+      POSTGRES_DB: chatops
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

@@ -1,0 +1,88 @@
+* { box-sizing: border-box; }
+
+:root {
+  color-scheme: dark;
+  --nx-bg: #05070c;
+  --nx-sidebar: #090b13;
+  --nx-panel: #0d1019;
+  --nx-border: rgba(255,255,255,.09);
+  --nx-muted: #858aa0;
+  --nx-text: #f4f5f9;
+  --nx-accent: #9d8bff;
+}
+
+html, body { margin: 0; min-height: 100%; background: var(--nx-bg); color: var(--nx-text); }
+body { font-family: Inter, Arial, sans-serif; }
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+
+.nx-app { height: 100vh; display: grid; grid-template-columns: 200px 1fr; overflow: hidden; background: #05070c; }
+.nx-sidebar { position: relative; z-index: 3; display: flex; flex-direction: column; background: #090a10; border-right: 1px solid var(--nx-border); padding: 18px 10px 12px; }
+.nx-brand { height: 36px; display: flex; align-items: center; padding: 0 10px; color: #dfe2ef; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+.nx-primary-nav { display: grid; gap: 2px; margin: 6px 0 12px; }
+.nx-primary-nav button { height: 34px; border: 0; background: transparent; color: #d4d6e1; text-align: left; border-radius: 5px; padding: 0 9px; cursor: pointer; }
+.nx-primary-nav button:hover { background: rgba(255,255,255,.05); }
+.nx-primary-nav button span { display: inline-block; width: 22px; color: #a995ff; }
+.nx-sidebar-section { border-top: 1px solid rgba(255,255,255,.04); padding: 12px 8px 4px; }
+.nx-sidebar-section h2 { display: flex; justify-content: space-between; margin: 0 0 8px; color: #a9adba; font-size: 11px; font-weight: 500; }
+.nx-sidebar-section h2 span { color: #ddd; }
+.nx-empty { margin: 0 0 8px; color: #64687a; font-size: 11px; }
+.nx-recents { min-height: 90px; }
+.nx-conversation { width: 100%; border: 0; background: transparent; color: #aeb2c2; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 5px; padding: 7px 5px; cursor: pointer; }
+.nx-conversation.active, .nx-conversation:hover { background: rgba(157,139,255,.12); color: #fff; }
+.nx-account { margin-top: auto; display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; border-top: 1px solid var(--nx-border); padding: 12px 4px 0; }
+.nx-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #b5d4fb; color: #151821; font-size: 11px; font-weight: 700; }
+.nx-account-meta { min-width: 0; display: grid; }
+.nx-account-meta strong, .nx-account-meta small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-account-meta strong { font-size: 11px; }
+.nx-account-meta small { color: #777b8d; font-size: 9px; }
+.nx-login-link { color: #b9adff; font-size: 10px; text-decoration: none; border: 0; background: transparent; cursor: pointer; }
+
+.nx-main { position: relative; min-width: 0; overflow: hidden; background: radial-gradient(circle at 72% 72%, rgba(31,52,117,.12), transparent 32%), #05070c; }
+.nx-topbar { position: relative; z-index: 4; height: 52px; display: flex; align-items: center; padding: 0 30px; border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(5,7,12,.88); color: #dfe2ef; font-size: 14px; font-weight: 700; }
+.nx-canvas { position: absolute; inset: 52px 0 0; overflow: hidden; opacity: .92; }
+.nx-ribbon { position: absolute; width: 130%; height: 220px; border-radius: 50%; border: 2px solid rgba(62,84,174,.25); transform: rotate(-11deg); filter: drop-shadow(0 0 16px rgba(55,79,173,.12)); }
+.ribbon-one { left: -18%; bottom: 10%; box-shadow: 0 18px 0 rgba(41,62,140,.16), 0 36px 0 rgba(41,62,140,.12), 0 54px 0 rgba(41,62,140,.08); }
+.ribbon-two { left: 5%; bottom: 2%; transform: rotate(16deg); border-color: rgba(55,81,173,.22); }
+.ribbon-three { left: 22%; bottom: -15%; transform: rotate(-27deg); border-color: rgba(74,95,188,.18); }
+
+.nx-chat { position: absolute; z-index: 2; left: 50%; bottom: 20%; width: min(760px, calc(100% - 64px)); transform: translateX(-50%); }
+.nx-chat.has-messages { top: 52px; bottom: 16px; display: grid; grid-template-rows: 1fr auto; padding-top: 24px; }
+.nx-hero { text-align: center; margin-bottom: 58px; }
+.nx-hero h1 { margin: 0; font-size: clamp(28px, 3vw, 42px); letter-spacing: -.035em; text-shadow: 0 2px 18px #000; }
+.nx-hero p { margin: 8px 0 0; color: #9ca2bb; font-size: 13px; }
+.nx-messages { overflow-y: auto; padding: 10px 20px 20px; }
+.nx-messages article { max-width: 680px; margin: 0 auto 12px; background: rgba(13,16,25,.92); border: 1px solid var(--nx-border); border-radius: 12px; padding: 14px; }
+.nx-messages article.user { background: rgba(27,29,43,.92); }
+.nx-messages strong { color: #b8afff; font-size: 11px; }
+.nx-messages p { margin: 6px 0 0; white-space: pre-wrap; }
+.nx-notice { margin: 0 auto 8px; max-width: 680px; color: #c8ccdc; font-size: 12px; text-align: center; }
+.nx-notice a { color: #b9adff; }
+.nx-composer { width: 100%; min-height: 96px; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; background: rgba(18,20,31,.94); box-shadow: 0 18px 60px rgba(0,0,0,.42); padding: 14px 16px 10px; backdrop-filter: blur(16px); }
+.nx-composer input { width: 100%; border: 0; outline: 0; background: transparent; color: #fff; font-size: 14px; }
+.nx-composer-actions { display: flex; align-items: center; gap: 8px; margin-top: 24px; }
+.nx-composer-actions button, .nx-composer-actions select { height: 28px; border: 1px solid rgba(255,255,255,.08); border-radius: 14px; background: #191b27; color: #d7d9e5; font-size: 11px; }
+.nx-composer-actions button { cursor: pointer; padding: 0 10px; }
+.nx-composer-actions select { padding: 0 8px; }
+.nx-add { width: 28px; padding: 0 !important; }
+.nx-spacer { flex: 1; }
+.nx-composer-actions .nx-send { width: 30px; padding: 0; border: 0; background: #9d8bff; color: #fff; font-size: 13px; }
+
+.auth-page { min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at 50% 20%, rgba(78,66,150,.18), transparent 34%), #05070c; }
+.auth-card { width: min(390px, calc(100% - 32px)); display: grid; gap: 12px; background: rgba(13,16,25,.96); border: 1px solid var(--nx-border); border-radius: 16px; padding: 32px; }
+.auth-brand { color: #b9adff; font-size: 12px; font-weight: 700; letter-spacing: .16em; }
+.auth-card h1 { margin: 4px 0 0; }
+.auth-card p { margin: 0 0 8px; color: var(--nx-muted); font-size: 13px; }
+.auth-card input { height: 42px; border: 1px solid var(--nx-border); border-radius: 8px; background: #090b12; color: #fff; padding: 0 12px; }
+.auth-card button { height: 42px; border: 0; border-radius: 8px; background: #7567d8; color: #fff; cursor: pointer; }
+.auth-card a { color: #aaa1e9; font-size: 12px; text-decoration: none; }
+.auth-error { color: #ff9292; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .nx-app { grid-template-columns: 1fr; }
+  .nx-sidebar { position: fixed; left: 0; bottom: 0; top: 52px; width: 230px; transform: translateX(-100%); }
+  .nx-main { grid-column: 1; }
+  .nx-topbar { padding-left: 18px; }
+  .nx-chat { width: calc(100% - 28px); bottom: 12%; }
+  .nx-hero h1 { font-size: 28px; }
+}

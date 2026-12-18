@@ -1,0 +1,51 @@
+import { Router } from "express";
+import { z } from "zod";
+import { pool } from "../../database/pool.js";
+import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
+
+export const conversationsRouter = Router();
+conversationsRouter.use(requireAuth);
+
+conversationsRouter.post("/", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = z.object({ title: z.string().optional() }).parse(req.body);
+    const result = await pool.query(
+      "INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING *",
+      [req.user!.id, body.title ?? "New Chat"],
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+
+conversationsRouter.get("/", async (req: AuthedRequest, res, next) => {
+  try {
+    const result = await pool.query("SELECT * FROM conversations WHERE user_id=$1 ORDER BY updated_at DESC", [req.user!.id]);
+    res.json(result.rows);
+  } catch (error) { next(error); }
+});
+
+conversationsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
+  try {
+    const conversation = await pool.query("SELECT * FROM conversations WHERE id=$1 AND user_id=$2", [req.params.id, req.user!.id]);
+    if (!conversation.rowCount) return res.status(404).json({ detail: "Conversation not found" });
+    const messages = await pool.query("SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC", [req.params.id]);
+    res.json({ ...conversation.rows[0], messages: messages.rows });
+  } catch (error) { next(error); }
+});
+
+conversationsRouter.patch("/:id", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = z.object({ title: z.string().min(1) }).parse(req.body);
+    const result = await pool.query("UPDATE conversations SET title=$1,updated_at=NOW() WHERE id=$2 AND user_id=$3 RETURNING *", [body.title, req.params.id, req.user!.id]);
+    if (!result.rowCount) return res.status(404).json({ detail: "Conversation not found" });
+    res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+
+conversationsRouter.delete("/:id", async (req: AuthedRequest, res, next) => {
+  try {
+    const result = await pool.query("DELETE FROM conversations WHERE id=$1 AND user_id=$2 RETURNING id", [req.params.id, req.user!.id]);
+    if (!result.rowCount) return res.status(404).json({ detail: "Conversation not found" });
+    res.status(204).send();
+  } catch (error) { next(error); }
+});
