@@ -28,7 +28,7 @@ conversationsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
   try {
     const conversation = await pool.query("SELECT * FROM conversations WHERE id=$1 AND user_id=$2", [req.params.id, req.user!.id]);
     if (!conversation.rowCount) return res.status(404).json({ detail: "Conversation not found" });
-    const messages = await pool.query("SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC", [req.params.id]);
+    const messages = await pool.query("SELECT * FROM messages WHERE conversation_id=$1 ORDER BY id ASC", [req.params.id]);
     res.json({ ...conversation.rows[0], messages: messages.rows });
   } catch (error) { next(error); }
 });
