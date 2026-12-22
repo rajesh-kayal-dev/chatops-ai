@@ -2,144 +2,165 @@ import { expect, test, type Page } from "@playwright/test";
 
 const account = { id: 1, name: "Test User", email: "test@example.invalid", role: "USER" };
 const conversations = [{ id: 10, title: "First conversation" }, { id: 20, title: "Second conversation" }];
-
+const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
+const sse = (events: object[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
+const reply = (text: string, id = 30, userId = 101, assistantId = 102) => sse([{ type: "delta", delta: text }, { type: "completed", conversation_id: id, user_message_id: userId, message_id: assistantId, response: text }]);
+async function nav(page: Page) {
+  const open = page.getByRole("button", { name: "Open sidebar" });
+  if (await open.isVisible()) await open.click();
+}
 async function session(page: Page) {
-  // Provider and API fixtures only. These tests never access a user database.
   await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: account }));
   await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
   await page.goto("/");
+  await expect(message(page)).toBeEnabled();
+  await nav(page);
   await expect(page.getByText("Test User", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "First conversation" })).toBeAttached();
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeEnabled();
 }
 
-test("opens the public workspace with separate login and register routes", async ({ page }) => {
+test("public workspace matches the reference navigation with separate auth routes", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What can I help you with?" })).toBeVisible();
+  await expect(page.locator(".ribbon-canvas")).toBeVisible();
   await page.screenshot({ path: "test-results/desktop-workspace.png" });
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await message(page).fill("Hello"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Sign in to send messages");
-  await page.getByRole("link", { name: "Login", exact: true }).first().click();
+  await nav(page); await page.locator(".account-menu > summary").click();
+  await page.getByRole("link", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("link", { name: "Create an account" }).click();
+  await page.getByRole("link", { name: /Create one/ }).click();
   await expect(page).toHaveURL(/\/register$/);
 });
 
-test("loads saved messages and clears them on new chat", async ({ page }) => {
+test("saved conversations load and new chat clears their messages", async ({ page }) => {
   await session(page);
-  await page.route("**/api/conversations/10", (route) => route.fulfill({ json: {
-    ...conversations[0], messages: [{ role: "user", content: "Saved question" }, { role: "assistant", content: "Saved answer" }],
-  } }));
-  await page.getByRole("button", { name: "First conversation" }).click();
+  await page.route("**/api/conversations/10", (route) => route.fulfill({ json: { ...conversations[0], messages: [{ id: 1, role: "user", content: "Saved question" }, { id: 2, role: "assistant", content: "Saved answer" }] } }));
+  await page.getByRole("button", { name: "First conversation", exact: true }).click();
   await expect(page.getByText("Saved answer", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New chat" }).click();
   await expect(page.getByText("Saved answer", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "What can I help you with?" })).toBeVisible();
 });
 
-test("ignores an older history response after selecting another conversation", async ({ page }) => {
+test("global search filters conversations and opens the selected chat", async ({ page }) => {
   await session(page);
-  let release!: () => void;
-  const slow = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/conversations/10", async (route) => {
-    await slow;
-    await route.fulfill({ json: { ...conversations[0], messages: [{ role: "assistant", content: "Stale answer" }] } });
-  });
-  await page.route("**/api/conversations/20", (route) => route.fulfill({ json: {
-    ...conversations[1], messages: [{ role: "assistant", content: "Current answer" }],
-  } }));
-  const first = page.waitForRequest("**/api/conversations/10");
-  await page.getByRole("button", { name: "First conversation" }).click();
-  await first;
-  await page.getByRole("button", { name: "Second conversation" }).click();
-  await expect(page.getByText("Current answer", { exact: true })).toBeVisible();
-  release();
+  await page.route("**/api/conversations/20", (route) => route.fulfill({ json: { ...conversations[1], messages: [{ id: 2, role: "assistant", content: "Second answer" }] } }));
+  await page.getByRole("button", { name: "Search chats" }).click();
+  const search = page.getByRole("textbox", { name: "Search chats" });
+  await expect(search).toBeFocused();
+  await search.fill("second");
+  await expect(page.getByRole("option", { name: "Second conversation" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "First conversation" })).toHaveCount(0);
+  await search.press("Enter");
+  await expect(search).not.toBeVisible();
+  await expect(page.getByText("Second answer", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(search).toBeVisible();
+  await page.getByRole("button", { name: "Close search" }).click();
+  await expect(search).not.toBeVisible();
+});
+
+test("stale history responses cannot replace a newer selection", async ({ page }) => {
+  await session(page);
+  let release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/conversations/10", async (route) => { await pending; await route.fulfill({ json: { messages: [{ id: 1, role: "assistant", content: "Stale answer" }] } }); });
+  await page.route("**/api/conversations/20", (route) => route.fulfill({ json: { messages: [{ id: 2, role: "assistant", content: "Current answer" }] } }));
+  const requested = page.waitForRequest("**/api/conversations/10");
+  await page.getByRole("button", { name: "First conversation", exact: true }).click(); await requested;
+  await page.getByRole("button", { name: "Second conversation", exact: true }).click();
+  await expect(page.getByText("Current answer", { exact: true })).toBeVisible(); release();
   await expect(page.getByText("Stale answer", { exact: true })).toHaveCount(0);
 });
 
-test("guards duplicate sends, preserves the conversation ID, and refreshes recents", async ({ page }) => {
+test("streaming guards duplicate submissions, preserves follow-up context and renders Markdown", async ({ page }) => {
   await session(page);
-  let sends = 0;
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/chat/send", async (route) => {
+  let sends = 0, release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/chat/stream", async (route) => {
     sends++;
-    if (sends === 1) {
-      expect(route.request().postDataJSON()).toEqual({ message: "Hello" });
-      await pending;
-    } else expect(route.request().postDataJSON()).toEqual({ message: "Follow up", conversation_id: 30 });
-    await route.fulfill({ json: { conversation_id: 30, response: "A saved reply" } });
+    const body = route.request().postDataJSON();
+    expect(body.mode).toBe("DeepThink"); expect(body.web_tools).toBe(false);
+    if (sends === 1) { expect(body.message).toBe("Hello"); await pending; }
+    else { expect(body.conversation_id).toBe(30); expect(body.message).toBe("Follow up"); }
+    await route.fulfill({ contentType: "text/event-stream", body: reply("**A saved reply**", 30, 100 + sends * 2, 101 + sends * 2) });
   });
   await page.route("**/api/conversations", (route) => route.fulfill({ json: [{ id: 30, title: "Hello" }, ...conversations] }));
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText("Waiting for reply…")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await message(page).fill("Hello"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("button", { name: "New chat" })).toBeDisabled();
-  // Force another submit event while the first request is in progress.
-  await page.getByRole("textbox", { name: "Message", exact: true }).evaluate((element: HTMLTextAreaElement) => element.form?.requestSubmit());
-  release();
-  await expect(page.getByText("A saved reply", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hello", exact: true })).toBeVisible();
-  expect(sends).toBe(1);
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Follow up");
-  await page.getByRole("textbox", { name: "Message", exact: true }).press("Enter");
-  await expect(page.getByText("A saved reply", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Stop generating" })).toBeVisible();
+  await message(page).evaluate((element: HTMLTextAreaElement) => element.form?.requestSubmit()); release();
+  await expect(page.locator(".markdown strong")).toHaveText("A saved reply");
+  await expect(message(page)).toBeEnabled(); expect(sends).toBe(1);
+  await message(page).fill("Follow up"); await message(page).press("Enter");
+  await expect(page.locator(".markdown strong")).toHaveCount(2);
 });
 
-test("recovers from network failure without inventing a reply or losing the draft", async ({ page }) => {
-  await session(page);
-  await page.route("**/api/chat/send", (route) => route.abort("failed"));
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Keep my question");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+test("network errors preserve the draft and never invent an assistant response", async ({ page }) => {
+  await session(page); await page.route("**/api/chat/stream", (route) => route.abort("failed"));
+  await message(page).fill("Keep my question"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Unable to reach ChatOps");
-  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Keep my question");
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
-  await expect(page.locator("article.assistant")).toHaveCount(0);
+  await expect(message(page)).toHaveValue("Keep my question"); await expect(page.locator("article.assistant")).toHaveCount(0);
 });
 
-test("preserves a completed reply when refreshing history fails", async ({ page }) => {
+test("sign-out cancels a pending reply and clears private workspace state", async ({ page }) => {
   await session(page);
-  await page.route("**/api/chat/send", (route) => route.fulfill({ json: { conversation_id: 30, response: "Saved successfully" } }));
-  await page.route("**/api/conversations", (route) => route.fulfill({ status: 503, json: { detail: "Unavailable" } }));
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Hello");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText("Saved successfully", { exact: true })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Your reply was saved");
-});
-
-test("invalidates an expired session and clears private history", async ({ page }) => {
-  await session(page);
-  await page.route("**/api/conversations/10", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
-  await page.getByRole("button", { name: "First conversation" }).click();
+  let release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/chat/stream", async (route) => { await pending; await route.fulfill({ contentType: "text/event-stream", body: reply("Private late answer") }); });
+  await message(page).fill("Private question"); await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator(".account-menu > summary").click(); await page.getByRole("button", { name: "Sign out", exact: true }).click(); release();
   await expect(page.getByText("Guest User", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "First conversation" })).toHaveCount(0);
+  await expect(page.getByText("Private late answer")).toHaveCount(0); await expect(page.getByText("Private question", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBeNull();
 });
 
-test("mobile navigation can be opened, closed with Escape, and used to sign in", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  const toggle = page.getByRole("button", { name: "Toggle navigation" });
-  await expect(page.getByRole("link", { name: "Login", exact: true })).toBeHidden();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("link", { name: "Login", exact: true })).toBeVisible();
-  await page.screenshot({ path: "test-results/mobile-workspace.png" });
-  await page.keyboard.press("Escape");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await page.getByRole("link", { name: "Login", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
+test("expired sessions clear saved history", async ({ page }) => {
+  await session(page); await page.route("**/api/conversations/10", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
+  await page.getByRole("button", { name: "First conversation", exact: true }).click();
+  await expect(page.getByText("Guest User", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "First conversation", exact: true })).toHaveCount(0);
 });
 
-test("login reports network failures and allows another attempt", async ({ page }) => {
-  await page.route("**/api/auth/login", (route) => route.abort("failed"));
-  await page.goto("/login");
+test("pins, project creation and assignment behave like the reference workspace", async ({ page }) => {
+  await session(page);
+  await page.getByLabel("Actions for First conversation", { exact: true }).click();
+  await page.getByRole("button", { name: "Pin", exact: true }).click();
+  await expect(page.locator(".sidebar-lists > details").first().getByRole("button", { name: "First conversation", exact: true })).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept("Research project"));
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await expect(page.locator("summary").filter({ hasText: "Research project" })).toBeVisible();
+  await page.reload(); await nav(page);
+  await expect(page.locator("summary").filter({ hasText: "Research project" })).toBeVisible();
+});
+
+test("plugins show actual account configuration and a searchable card list", async ({ page }) => {
+  await session(page);
+  await page.route("**/api/integrations/google/status", (route) => route.fulfill({ json: { configured: true, connected: false, email: null } }));
+  await page.route("**/api/integrations/capabilities", (route) => route.fulfill({ json: { tavily: true, tmdb: true, duffel: true } }));
+  await page.getByRole("button", { name: "Plugins", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Plugins", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Search plugins" }).fill("Gmail");
+  await expect(page.getByRole("button", { name: "Connect Gmail" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Google Drive" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to Chat" }).click(); await expect(message(page)).toBeVisible();
+});
+
+test("mobile drawer closes with Escape and the voice overlay exposes real controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/"); await nav(page);
+  await expect(page.locator(".workspace-sidebar")).toBeVisible();
+  await page.screenshot({ path: "test-results/mobile-workspace.png" });
+  await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: "Open sidebar" })).toBeVisible();
+  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible(); await expect(page.getByRole("button", { name: "Start conversation" })).toBeVisible();
+  await page.getByRole("button", { name: "Start conversation" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Sign in" })).toBeVisible();
+  await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("login failures permit recovery and password visibility is accessible", async ({ page }) => {
+  await page.route("**/api/auth/login", (route) => route.abort("failed")); await page.goto("/login");
   await page.getByRole("textbox", { name: "Email", exact: true }).fill("test@example.invalid");
   await page.getByLabel("Password", { exact: true }).fill("test-password");
+  await page.getByRole("button", { name: "Show password" }).click(); await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Unable to reach ChatOps" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();

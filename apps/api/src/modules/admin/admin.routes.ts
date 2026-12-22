@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { pool } from "../../database/pool.js";
 import { requireAdmin, requireAuth } from "../../middleware/auth.js";
+import { z } from "zod";
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -16,17 +17,19 @@ adminRouter.get("/dashboard", async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-adminRouter.get("/users", async (_req, res, next) => {
+adminRouter.get("/users", async (req, res, next) => {
   try {
-    const result = await pool.query("SELECT id,name,email,phone,avatar_url,role,is_active,created_at FROM users ORDER BY created_at DESC");
+    const query = z.object({ offset: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(100).default(100) }).parse(req.query);
+    const result = await pool.query("SELECT id,name,email,phone,avatar_url,role,is_active,created_at FROM users ORDER BY created_at DESC,id DESC OFFSET $1 LIMIT $2", [query.offset, query.limit]);
     res.json(result.rows);
   } catch (error) { next(error); }
 });
 
 adminRouter.patch("/users/:id/status", async (req, res, next) => {
   try {
-    const active = req.body.is_active === true;
-    const result = await pool.query("UPDATE users SET is_active=$1 WHERE id=$2 RETURNING id,name,email,is_active", [active, req.params.id]);
+    const active = z.object({ is_active: z.boolean() }).parse(req.body).is_active;
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const result = await pool.query("UPDATE users SET is_active=$1 WHERE id=$2 AND role='USER' RETURNING id,name,email,is_active", [active, id]);
     if (!result.rowCount) return res.status(404).json({ detail: "User not found" });
     res.json(result.rows[0]);
   } catch (error) { next(error); }
@@ -34,7 +37,8 @@ adminRouter.patch("/users/:id/status", async (req, res, next) => {
 
 adminRouter.delete("/users/:id", async (req, res, next) => {
   try {
-    const result = await pool.query("DELETE FROM users WHERE id=$1 RETURNING id", [req.params.id]);
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const result = await pool.query("DELETE FROM users WHERE id=$1 AND role='USER' RETURNING id", [id]);
     if (!result.rowCount) return res.status(404).json({ detail: "User not found" });
     res.status(204).send();
   } catch (error) { next(error); }

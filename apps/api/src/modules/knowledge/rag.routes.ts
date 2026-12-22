@@ -1,40 +1,31 @@
 import { Router } from "express";
 import multer from "multer";
+import { z } from "zod";
 import { pool } from "../../database/pool.js";
 import { AuthedRequest, requireAuth } from "../../middleware/auth.js";
+import { HttpError } from "../../middleware/errors.js";
+import { storeDocument } from "./rag.service.js";
 
 export const ragRouter = Router();
-const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({ limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const id = z.coerce.number().int().positive();
 ragRouter.use(requireAuth);
-
-ragRouter.post("/upload", upload.single("file"), async (req: AuthedRequest, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ detail: "File is required" });
-    const conversationId = Number(req.body.conversation_id);
-    if (!conversationId) return res.status(400).json({ detail: "conversation_id is required" });
-    const owned = await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2", [conversationId, req.user!.id]);
-    if (!owned.rowCount) return res.status(404).json({ detail: "Conversation not found" });
-    if (!req.file.mimetype.startsWith("text/") && req.file.mimetype !== "application/json") {
-      return res.status(501).json({ detail: "This RAG adapter currently supports text and JSON documents" });
-    }
-    const text = req.file.buffer.toString("utf8").replace(/\s+/g, " ").trim();
-    if (!text) return res.status(400).json({ detail: "Document is empty" });
-    const words = text.split(" ");
-    const chunks: string[] = [];
-    for (let index = 0; index < words.length; index += 420) chunks.push(words.slice(index, index + 500).join(" "));
-    await Promise.all(chunks.map((content, chunkIndex) =>
-      pool.query(
-        "INSERT INTO rag_chunks(conversation_id,user_id,filename,chunk_index,content) VALUES($1,$2,$3,$4,$5)",
-        [conversationId, req.user!.id, req.file!.originalname, chunkIndex, content],
-      ),
-    ));
-    res.status(201).json({ filename: req.file.originalname, chunks: chunks.length });
-  } catch (error) { next(error); }
+ragRouter.post("/upload", upload.single("file"), async (req: AuthedRequest, res) => {
+  if (!req.file) throw new HttpError(400, "A file is required.");
+  const filename = req.file.originalname.replace(/[\\/\x00-\x1f]/g, "_").slice(0, 255);
+  const result = await storeDocument(req.user!.id, id.parse(req.body.conversation_id), filename, req.file.buffer);
+  res.status(201).json(result);
 });
-
-ragRouter.delete("/clear", async (req: AuthedRequest, res, next) => {
-  try {
-    await pool.query("DELETE FROM rag_chunks WHERE conversation_id=$1 AND user_id=$2", [req.query.conversation_id, req.user!.id]);
-    res.status(204).send();
-  } catch (error) { next(error); }
+ragRouter.get("/documents", async (req: AuthedRequest, res) => {
+  const conversationId = id.parse(req.query.conversation_id);
+  const owned = await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2", [conversationId, req.user!.id]);
+  if (!owned.rowCount) throw new HttpError(404, "Conversation not found.");
+  const result = await pool.query("SELECT filename,COUNT(*)::int AS chunks FROM rag_chunks WHERE conversation_id=$1 AND user_id=$2 GROUP BY filename ORDER BY filename", [conversationId, req.user!.id]);
+  res.json(result.rows);
+});
+ragRouter.delete("/clear", async (req: AuthedRequest, res) => {
+  const conversationId = id.parse(req.query.conversation_id);
+  const filename = z.string().max(255).optional().parse(req.query.filename);
+  await pool.query("DELETE FROM rag_chunks WHERE conversation_id=$1 AND user_id=$2 AND ($3::text IS NULL OR filename=$3)", [conversationId, req.user!.id, filename ?? null]);
+  res.status(204).end();
 });

@@ -106,9 +106,12 @@ are relative to `apps/api/src/`; UI paths to `apps/web/src/`.
 
 ## Prioritized roadmap and acceptance gates
 
-Each milestone is a dedicated branch/PR. Merge prerequisites before dependent
-work, keep the app runnable, update this document, verify the PR, then stop;
-never merge or delete the branch. Do not claim final product parity at milestone 1.
+The initial milestone was a dedicated branch/PR. The later A-to-Z request
+explicitly asks to continue beyond that audit. Work continues on
+`feat/nexora-full-parity`, stacked on `4aaf64d` from still-open PR #1; main is
+unchanged and nothing is merged. Keep phases reviewable, keep the app runnable,
+and never merge or delete feature branches. Do not claim final parity while
+external verification or implementation gaps remain.
 
 | Order | Milestone and dependencies | Acceptance / verification |
 | --- | --- | --- |
@@ -190,3 +193,57 @@ product responses in production code. Live OAuth, Gmail, Calendar, Drive,
 Tavily, TMDB, Duffel, Cloudinary, document retrieval and audio capture/playback
 have not been verified. Production-secret validation, OAuth safety, transactional
 chat persistence, full UI parity and all later roadmap items remain open.
+
+## A-to-Z continuation: GitHub and live evidence
+
+Reference repository: `https://github.com/rajesh-kayal-dev/nexora`, pinned at
+`18744add8a96390909e76b8ba8a5e23cc7cdbb91`. Read through existing authenticated
+GitHub access; cloned into ignored `tmp/` for read-only comparison. After newline
+normalization, Python/HTML/config source matches the local reference except
+`core/prompts.py`, `knowledge/founder.json`, and the registration view. The
+GitHub identity prompt attributes original Nexora AI to Akshai Krishna; the local
+copy attributes it differently. The target remains branded ChatOps.
+
+Live reference `https://nexora-live.up.railway.app/` was inspected in native Chrome:
+guest workspace, desktop drawer, profile popover, plugins, voice overlay, login
+and registration. Observed animated purple/blue ribbon, 272px drawer that shifts
+the desktop workspace, separate Normal/Web Tools and reasoning controls, plugin
+search/cards/refresh, and voice sphere with mute/start/speak/end. Registration and
+login use the same animated background with separate headings and form cards.
+The browser bridge was unavailable; the minimized window was restored by the user
+and inspection continued through the computer-use skill.
+
+Authenticated saved chats, settings, admin actions, actual Google consent and
+microphone input were not available in the guest live session. These are access
+boundaries, not evidence that the features are absent; their source is the
+implementation reference. No original accounts, messages or external writes were
+created or modified during inspection.
+
+Exact reference names, input types, endpoints, authentication, responses, errors,
+MCP aliases and AI handoff are documented in [TOOL_CATALOG.md](TOOL_CATALOG.md).
+
+### Backend implementation phase (local checks in progress)
+
+| Area | Current status | Changed implementation / evidence |
+| --- | --- | --- |
+| Provider/context/streaming | Partially implemented pending live workflow check | `packages/ai-core/src/gemini.ts`, `agents/agent.service.ts`: native ESM provider, system/language/time instructions, bounded DB history, true incremental SSE, native function-response rounds, argument validation, duplicate-call memo and execution limits |
+| Chat persistence/regeneration | Completed and verified with database/provider fixtures | `conversations.repository.ts`, `chat.routes.ts`: no half-turns on upstream failure, atomic pair persistence after generation, ownership and optimistic conversation checks, latest-response regeneration |
+| Tool registry | Partially implemented pending live provider checks | `agents/tools.ts`, `google.tools.ts`: complete reference search/movie/travel/Google tools; write proposals require explicit review; normalized responses and sanitized failures |
+| OAuth | Completed and verified with a simulated provider; live consent blocked by user access | `google.service.ts`, integration routes: public callback, browser-bound purpose/expiry/single-use state, versioned AES-GCM storage via Node crypto, refresh, status and reconnect handling. Legacy plaintext/Fernet rows preserved and require reconnect |
+| RAG | Partially implemented pending parser/live embedding checks | `rag.service.ts`, routes: PDF/text/JSON, page markers, OCR, chunking, hashes/deduplication, transactional replacement, scoped retrieval, embeddings, summary coverage, document list/remove |
+| pgvector | Blocked by external installation | `pg_available_extensions` has no vector entry. `003_vector.optional.sql` is additive and opt-in; existing TEXT embeddings remain supported. No extension or vector index is falsely reported as installed |
+| Voice | Partially implemented pending recorded audio/playback | `voice.service.ts`, routes: MIME validation, language hints, configured models/voice, cleanup and actual PCM→WAV encoding |
+| Auth/profile/admin | Partially implemented pending expanded API/UI checks | Auth rate limit, bounded input, profile update and Cloudinary upload; paginated administration and protected admin accounts; production default signing secrets rejected; safe error responses |
+| Browser UI | Partially implemented pending browser checks/live comparison | New workspace components: ribbon, desktop/mobile drawer, streaming, Markdown/code copy, model/web controls, pins/projects, plugins, settings, multiple session accounts, uploads, voice/VAD/playback queue and administration route |
+| Migrations/MCP | Partially implemented pending startup tests | Tracked additive migration runner with opt-in vector SQL; TypeScript stdio MCP aliases matching original public tools |
+
+Verification so far: 11 backend unit tests and 8 isolated-schema integration tests
+passed. Integration checks exercised real HTTP routes and PostgreSQL persistence
+with explicit provider fixtures: owner isolation, provider failure rollback,
+history propagation, native tool handoff, streaming-before-save, document
+deduplication/tenant isolation, OAuth state/callback/encryption, and blocked users.
+Each integration run creates a random test-owned schema and removes only that
+schema; existing public application records are not queried or altered.
+
+Package/type checks passed before the most recent UI and MCP additions; final
+checks and remaining live/provider verification are still outstanding.

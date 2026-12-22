@@ -5,10 +5,14 @@ import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
+conversationsRouter.param("id", (req, _res, next) => {
+  z.coerce.number().int().positive().parse(req.params.id);
+  next();
+});
 
 conversationsRouter.post("/", async (req: AuthedRequest, res, next) => {
   try {
-    const body = z.object({ title: z.string().optional() }).parse(req.body);
+    const body = z.object({ title: z.string().trim().min(1).max(255).optional() }).parse(req.body);
     const result = await pool.query(
       "INSERT INTO conversations(user_id,title) VALUES($1,$2) RETURNING *",
       [req.user!.id, body.title ?? "New Chat"],
@@ -35,7 +39,7 @@ conversationsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
 
 conversationsRouter.patch("/:id", async (req: AuthedRequest, res, next) => {
   try {
-    const body = z.object({ title: z.string().min(1) }).parse(req.body);
+    const body = z.object({ title: z.string().trim().min(1).max(255) }).parse(req.body);
     const result = await pool.query("UPDATE conversations SET title=$1,updated_at=NOW() WHERE id=$2 AND user_id=$3 RETURNING *", [body.title, req.params.id, req.user!.id]);
     if (!result.rowCount) return res.status(404).json({ detail: "Conversation not found" });
     res.json(result.rows[0]);
