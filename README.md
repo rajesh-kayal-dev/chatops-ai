@@ -147,11 +147,24 @@ pnpm --filter @chatops/api build
 
 Use the corresponding frontend scripts to run frontend checks.
 
+Run the authentication and workspace regression tests with:
+
+```bash
+pnpm exec playwright install chromium
+pnpm test
+```
+
+Browser tests start Next.js on `127.0.0.1:3100` and use isolated HTTP fixtures.
+They do not call AI providers or modify the application database. Run frontend
+builds after browser tests finish, since both use Next.js build output.
+
 ## Project Status
 
-ChatOps is under active development. Core backend setup, PostgreSQL connectivity, initial database migrations, and TypeScript build checks have been verified.
-
-Some integrations may require additional provider configuration and implementation.
+ChatOps is under active migration. The public workspace is available at `/`,
+with authentication at `/login` and `/register`. Many original AI, RAG, voice,
+profile, admin and integration workflows still require implementation and live
+verification. See [the migration audit and roadmap](docs/MIGRATION_STATUS.md)
+for source evidence, completed milestones, known defects and verification limits.
 
 ## License
 

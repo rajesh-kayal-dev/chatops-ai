@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "declaration": true, "outDir": "dist", "rootDir": "src", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ES2022", "DOM"] },
+  "compilerOptions": { "declaration": true, "outDir": "dist", "rootDir": "src", "module": "NodeNext", "moduleResolution": "NodeNext", "lib": ["ES2022", "DOM"] },
   "include": ["src/**/*.ts"]
 }

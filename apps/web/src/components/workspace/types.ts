@@ -1,0 +1,7 @@
+export interface Account { id: number; name: string; email: string; role: "USER" | "ADMIN"; phone?: string | null; avatar_url?: string | null; }
+export interface Conversation { id: number; title: string; updated_at?: string; }
+export interface Message { id: number; role: "user" | "assistant"; content: string; }
+export interface Project { id: string; name: string; chat_ids: number[]; }
+export interface Action { name: string; description: string; args: Record<string, unknown>; }
+export interface StreamEvent { type?: string; delta?: string; error?: string; name?: string; result?: Record<string, unknown>; conversation_id?: number; message_id?: number; user_message_id?: number; response?: string; }
+export type Mode = "DeepThink" | "Quick Answer" | "Balanced";
