@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { env } from "../../config/env.js";
 import { HttpError } from "../../middleware/errors.js";
 
@@ -20,20 +20,6 @@ export function encryptApiKey(plaintext: string): string {
   const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
-}
-
-export function decryptApiKey(payload: string): string {
-  const [ivHex, tagHex, dataHex] = payload.split(":");
-  if (!ivHex || !tagHex || !dataHex) {
-    throw new Error("Malformed encrypted API key.");
-  }
-  const decipher = createDecipheriv("aes-256-gcm", deriveKey(), Buffer.from(ivHex, "hex"));
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]);
-  return decrypted.toString("utf8");
 }
 
 export function maskApiKey(apiKey: string): string {

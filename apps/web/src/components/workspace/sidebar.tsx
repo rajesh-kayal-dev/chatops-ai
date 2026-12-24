@@ -15,7 +15,6 @@ import {
   ExternalLink,
   FolderInput,
   LayoutGrid,
-  Lock,
   LogOut,
   MessageSquarePlus,
   Pencil,

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Globe, Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 
@@ -267,7 +267,7 @@ export function Plugins({
   const [connectState, setConnectState] = useState<"idle" | "connecting" | "failed" | "locked">("idle");
   const [connectMessage, setConnectMessage] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!token) return;
     setBusy(true);
     setError("");
@@ -283,11 +283,11 @@ export function Plugins({
     } finally {
       setBusy(false);
     }
-  }
+  }, [token]);
 
   useEffect(() => {
     void refresh();
-  }, [token]);
+  }, [refresh]);
 
   async function connectGoogle(pluginId: string) {
     if (!token) {

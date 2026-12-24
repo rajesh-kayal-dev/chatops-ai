@@ -258,7 +258,7 @@ export function PromptComposer({
         levelsRef.current = new Array(barCount).fill(0.08);
       }
 
-      let sample = 0;
+      let sample: number;
       if (analyserRef.current && freqDataRef.current) {
         analyserRef.current.getByteFrequencyData(freqDataRef.current);
         let sum = 0;

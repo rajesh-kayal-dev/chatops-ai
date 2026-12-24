@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiRequest, requestError } from "../../lib/api";
 import type { Account } from "../../components/workspace/types";
 
@@ -10,13 +10,13 @@ export default function AdminPage() {
   const [token, setToken] = useState(""), [users, setUsers] = useState<User[]>([]), [metrics, setMetrics] = useState<Metrics | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [offset, setOffset] = useState(0), [search, setSearch] = useState("");
   useEffect(() => { setToken(localStorage.getItem("chatops_token") ?? ""); }, []);
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!token) return;
     setBusy(true); setError("");
     try { const [stats, items] = await Promise.all([apiRequest<Metrics>("/api/admin/dashboard", token), apiRequest<User[]>(`/api/admin/users?offset=${offset}&limit=25`, token)]); setMetrics(stats); setUsers(items); }
     catch (error) { setError(requestError(error)); setUsers([]); } finally { setBusy(false); }
-  }
-  useEffect(() => { void refresh(); }, [token, offset]);
+  }, [offset, token]);
+  useEffect(() => { void refresh(); }, [refresh]);
   async function act(user: User, remove: boolean) {
     if (!window.confirm(remove ? `Permanently delete ${user.email} and their conversations?` : `${user.is_active ? "Block" : "Unblock"} ${user.email}?`)) return;
     setBusy(true);

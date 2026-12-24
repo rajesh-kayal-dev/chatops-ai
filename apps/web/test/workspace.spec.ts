@@ -43,7 +43,7 @@ test("public workspace matches the reference navigation with separate auth route
   await expect(message(page)).toHaveValue("Make a playable browser game with keyboard controls and a high score tracker.");
   await message(page).clear();
   await message(page).fill("Hello"); await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Sign in to send messages");
+  await expect(page.locator(".workspace-notice")).toContainText("Sign in to send messages");
   await page.getByRole("navigation", { name: "Account" }).getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Log In or Create Account" })).toBeVisible();
   await page.getByRole("button", { name: "Register", exact: true }).click();
@@ -118,7 +118,7 @@ test("streaming guards duplicate submissions, preserves follow-up context and re
 test("network errors preserve the draft and never invent an assistant response", async ({ page }) => {
   await session(page); await page.route("**/api/chat/stream", (route) => route.abort("failed"));
   await message(page).fill("Keep my question"); await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Unable to reach ChatOps");
+  await expect(page.locator(".workspace-notice")).toContainText("Unable to reach ChatOps");
   await expect(message(page)).toHaveValue("Keep my question"); await expect(page.locator("article.assistant")).toHaveCount(0);
 });
 
@@ -142,8 +142,12 @@ test("expired sessions clear saved history", async ({ page }) => {
 
 test("pins, project creation and assignment behave like the reference workspace", async ({ page }) => {
   await session(page);
+  await page.getByRole("button", { name: "First conversation", exact: true }).hover();
   await page.getByLabel("Actions for First conversation", { exact: true }).click();
-  await page.getByRole("button", { name: "Pin", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Actions for First conversation" })
+    .getByRole("button", { name: /^Pin\b/ })
+    .click();
   await expect(page.locator(".sidebar-lists > details").first().getByRole("button", { name: "First conversation", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New project", exact: true }).click();
   await page.getByLabel("Project name").fill("Research project");
@@ -169,7 +173,7 @@ test("appearance setting switches the workspace theme without changing profile d
   await session(page);
   await page.locator(".account-menu > summary").click();
   await page.getByRole("button", { name: "Account & Profile Settings" }).click();
-  await page.getByLabel("Appearance").selectOption("light");
+  await page.getByRole("radio", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Close Account & Profile Settings" }).click();
 });

@@ -13,14 +13,15 @@ const envPath = fs.existsSync(rootEnvPath)
 
 dotenv.config({ ...(envPath ? { path: envPath } : {}), quiet: true });
 
-if (process.env.NODE_ENV === "production" && (!process.env.APP_SECRET_KEY || process.env.APP_SECRET_KEY.length < 32 || /development-only|replace-with/i.test(process.env.APP_SECRET_KEY))) {
-  throw new Error("A strong APP_SECRET_KEY is required in production.");
+const secret = process.env.APP_SECRET_KEY?.trim();
+if (!secret || secret.length < 32 || /development-only|replace-with/i.test(secret)) {
+  throw new Error("A strong APP_SECRET_KEY of at least 32 characters is required.");
 }
 
 export const env = {
   port: Number(process.env.PORT ?? 8000),
   databaseUrl: process.env.DATABASE_URL ?? "",
-  jwtSecret: process.env.APP_SECRET_KEY ?? "development-only-secret",
+  jwtSecret: secret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "30d",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",
   geminiModel: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
