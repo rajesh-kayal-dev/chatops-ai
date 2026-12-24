@@ -12,7 +12,10 @@ const id = z.coerce.number().int().positive();
 ragRouter.use(requireAuth);
 ragRouter.post("/upload", upload.single("file"), async (req: AuthedRequest, res) => {
   if (!req.file) throw new HttpError(400, "A file is required.");
-  const filename = req.file.originalname.replace(/[\\/\x00-\x1f]/g, "_").slice(0, 255);
+  const filename = Array.from(req.file.originalname, (character) => {
+    const code = character.charCodeAt(0);
+    return character === "\\" || character === "/" || code < 32 ? "_" : character;
+  }).join("").slice(0, 255);
   const result = await storeDocument(req.user!.id, id.parse(req.body.conversation_id), filename, req.file.buffer);
   res.status(201).json(result);
 });

@@ -22,8 +22,7 @@ are separate routes. It is the interactions and feature coverage that lag.
 
 The supplied Orderly domain guidance does not describe this repository: there
 are no restaurant, order, payment, or delivery services here. Preserve the
-existing ChatOps boundaries (`apps/web`, `apps/api`, `packages/ai-core`,
-`packages/shared-types`) rather than introducing unrelated domain services.
+existing ChatOps boundaries (`apps/web`, `apps/api`, `packages/ai-core`) rather than introducing unrelated domain services.
 
 | Area | Python reference | TypeScript target / finding |
 | --- | --- | --- |
