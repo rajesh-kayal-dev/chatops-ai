@@ -1,0 +1,25 @@
+{
+  "name": "ChatOps AI",
+  "short_name": "ChatOps",
+  "description": "Unified AI workspace for chat, agents, code, plugins, and voice.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#181816",
+  "theme_color": "#181816",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

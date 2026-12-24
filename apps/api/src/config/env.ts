@@ -32,6 +32,7 @@ export const env = {
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:8000/api/integrations/google/callback",
+  googleAuthRedirectUri: process.env.GOOGLE_AUTH_REDIRECT_URI ?? `http://localhost:${Number(process.env.PORT ?? 8000)}/api/auth/google/callback`,
   oauthEncryptionKey: process.env.OAUTH_ENCRYPTION_KEY ?? "",
   cloudinaryCloud: process.env.CLOUDINARY_CLOUD_NAME ?? "",
   cloudinaryKey: process.env.CLOUDINARY_API_KEY ?? "",

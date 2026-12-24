@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../../database/pool.js";
 import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
+import { generateConversationTitle } from "./conversations.repository.js";
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
@@ -24,7 +25,16 @@ conversationsRouter.post("/", async (req: AuthedRequest, res, next) => {
 conversationsRouter.get("/", async (req: AuthedRequest, res, next) => {
   try {
     const result = await pool.query("SELECT * FROM conversations WHERE user_id=$1 ORDER BY updated_at DESC", [req.user!.id]);
-    res.json(result.rows);
+    const rows = result.rows.map((row) => {
+      const current = String(row.title ?? "").trim();
+      if (/^(hi|hii+|hello|hey|heyy+|yo|sup|hola|namaste|bye|thanks|thank you)$/i.test(current)) {
+        const smart = generateConversationTitle(current);
+        void pool.query("UPDATE conversations SET title=$1 WHERE id=$2", [smart, row.id]).catch(() => undefined);
+        return { ...row, title: smart };
+      }
+      return row;
+    });
+    res.json(rows);
   } catch (error) { next(error); }
 });
 

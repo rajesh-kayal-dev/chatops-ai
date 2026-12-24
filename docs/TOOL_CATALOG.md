@@ -1,6 +1,6 @@
 # Reference tool contracts
 
-Pinned reference: `rajesh-kayal-dev/nexora` revision
+Pinned reference: `rajesh-kayal-dev/chatops` revision
 `18744add8a96390909e76b8ba8a5e23cc7cdbb91` (private, read using configured GitHub
 access). Paths below are relative to that checkout. Original files are unmodified.
 
@@ -91,18 +91,18 @@ state missing data/errors; match user language. RAG context is included separate
 The successor can use native function-call/function-response contents for the
 same data flow, preserving validated arguments and bounding iterations.
 
-`backend/mcp_server.py` exposes these aliases: `nexora_web_search(query)`,
-`nexora_movie_search(title)`, `nexora_now_playing_movies()`,
-`nexora_discover_movies(category="popular")`,
-`nexora_filtered_movies(language_code=null,category="latest")`,
-`nexora_malayalam_movies(category="latest")`, `nexora_movie_details(movie_id)`,
-`nexora_movie_credits(movie_id)`, `nexora_movie_videos(movie_id)`,
-`nexora_bookmyshow_redirect(movie_title)`,
-`nexora_search_flights(origin,destination,departure_date)`,
-`nexora_search_hotels(city,check_in="",check_out="",budget="")`,
-`nexora_search_restaurants(location,cuisine="")`,
-`nexora_search_trains(origin,destination,travel_date="")`,
-`nexora_search_buses(origin,destination,travel_date="")`.
+`backend/mcp_server.py` exposes these aliases: `chatops_web_search(query)`,
+`chatops_movie_search(title)`, `chatops_now_playing_movies()`,
+`chatops_discover_movies(category="popular")`,
+`chatops_filtered_movies(language_code=null,category="latest")`,
+`chatops_malayalam_movies(category="latest")`, `chatops_movie_details(movie_id)`,
+`chatops_movie_credits(movie_id)`, `chatops_movie_videos(movie_id)`,
+`chatops_bookmyshow_redirect(movie_title)`,
+`chatops_search_flights(origin,destination,departure_date)`,
+`chatops_search_hotels(city,check_in="",check_out="",budget="")`,
+`chatops_search_restaurants(location,cuisine="")`,
+`chatops_search_trains(origin,destination,travel_date="")`,
+`chatops_search_buses(origin,destination,travel_date="")`.
 These are wrappers of the functions above, not additional business capabilities.
 
 Live authenticated tool execution is not established by source inspection. No

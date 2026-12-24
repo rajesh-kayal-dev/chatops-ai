@@ -9,6 +9,7 @@ import { adminRouter } from "./modules/admin/admin.routes.js";
 import { integrationsRouter } from "./modules/integrations/integrations.routes.js";
 import { ragRouter } from "./modules/knowledge/rag.routes.js";
 import { voiceRouter } from "./modules/voice/voice.routes.js";
+import { workspaceRouter } from "./modules/workspace/workspace.routes.js";
 import { errorHandler } from "./middleware/errors.js";
 
 export const app = express();
@@ -25,5 +26,6 @@ app.use("/api/admin", adminRouter);
 app.use("/api/integrations", integrationsRouter);
 app.use("/api/rag", ragRouter);
 app.use("/api/voice", voiceRouter);
+app.use("/api/workspace", workspaceRouter);
 
 app.use(errorHandler);

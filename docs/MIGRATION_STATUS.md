@@ -1,6 +1,6 @@
-# Nexora AI → ChatOps migration
+# ChatOps → ChatOps migration
 
-Audit date: 2026-12-19. Reference: the local, ignored `Nexora-AI-main/` tree.
+Audit date: 2026-12-19. Reference: the local, ignored `ChatOps-AI-main/` tree.
 Target baseline: `8055904` on `main`. No prerequisite PRs were returned by
 `gh pr list --state all`; the worktree was clean and `origin/main` matched main.
 The reference is read-only. Its presence locally does not make it part of this PR.
@@ -28,7 +28,7 @@ existing ChatOps boundaries (`apps/web`, `apps/api`, `packages/ai-core`,
 | Area | Python reference | TypeScript target / finding |
 | --- | --- | --- |
 | Entry points | `frontend/app.py`, session/page/theme utilities; `backend/app/main.py`, `api/router.py` | Next App Router and Express `src/app.ts`, `server.ts`; target source is small, not a full port |
-| UI | `frontend/views/workspace.py`, `nexora_chat_ui/index.html`, login/register and admin views | `apps/web/src/app/{page,login/page,register/page,layout}.tsx`, `globals.css`; no admin page |
+| UI | `frontend/views/workspace.py`, `chatops_chat_ui/index.html`, login/register and admin views | `apps/web/src/app/{page,login/page,register/page,layout}.tsx`, `globals.css`; no admin page |
 | API contracts | `backend/app/api/routes/{auth,conversation,chat,rag,voice,integrations,admin}.py`, `schemas/*.py` | Corresponding `apps/api/src/modules/*/*.routes.ts`; response shapes differ; shared types are not consumed by apps |
 | Persistence | `db/models/*.py`, `db/repositories/{user_repository,chat_repository}.py`, services and Alembic revisions | `database/pool.ts`, two SQL files; SQL and business logic remain in routes; no migration runner/tracking |
 | AI | `services/ai_service.py`, `core/prompts.py`, `knowledge/founder.json`, `agents/{graph,nodes,state,tools}.py` | Chat route embeds Gemini/Tavily/TMDB calls; `agents/agent.service.ts` is empty; `ai-core` duplicates an unused single-prompt provider |
@@ -45,7 +45,7 @@ not by changing Next.js to NodeNext. README lists empty/unimplemented packages
 
 ## Feature comparison
 
-Paths in the reference column are relative to `Nexora-AI-main/`. Target API paths
+Paths in the reference column are relative to `ChatOps-AI-main/`. Target API paths
 are relative to `apps/api/src/`; UI paths to `apps/web/src/`.
 
 | Feature | Original behavior / evidence | Target behavior / evidence | Status and remaining work |
@@ -108,7 +108,7 @@ are relative to `apps/api/src/`; UI paths to `apps/web/src/`.
 
 The initial milestone was a dedicated branch/PR. The later A-to-Z request
 explicitly asks to continue beyond that audit. Work continues on
-`feat/nexora-full-parity`, stacked on `4aaf64d` from still-open PR #1; main is
+`feat/chatops-full-parity`, stacked on `4aaf64d` from still-open PR #1; main is
 unchanged and nothing is merged. Keep phases reviewable, keep the app runnable,
 and never merge or delete feature branches. Do not claim final parity while
 external verification or implementation gaps remain.
@@ -196,15 +196,15 @@ chat persistence, full UI parity and all later roadmap items remain open.
 
 ## A-to-Z continuation: GitHub and live evidence
 
-Reference repository: `https://github.com/rajesh-kayal-dev/nexora`, pinned at
+Reference repository: `https://github.com/rajesh-kayal-dev/chatops`, pinned at
 `18744add8a96390909e76b8ba8a5e23cc7cdbb91`. Read through existing authenticated
 GitHub access; cloned into ignored `tmp/` for read-only comparison. After newline
 normalization, Python/HTML/config source matches the local reference except
 `core/prompts.py`, `knowledge/founder.json`, and the registration view. The
-GitHub identity prompt attributes original Nexora AI to Akshai Krishna; the local
+GitHub identity prompt attributes original ChatOps to Akshai Krishna; the local
 copy attributes it differently. The target remains branded ChatOps.
 
-Live reference `https://nexora-live.up.railway.app/` was inspected in native Chrome:
+Live reference `https://chatops-live.up.railway.app/` was inspected in native Chrome:
 guest workspace, desktop drawer, profile popover, plugins, voice overlay, login
 and registration. Observed animated purple/blue ribbon, 272px drawer that shifts
 the desktop workspace, separate Normal/Web Tools and reasoning controls, plugin

@@ -69,12 +69,29 @@ export function useWorkspace() {
   }, [token]);
   useEffect(() => {
     if (!account) { setMetaOwner(null); return; }
+    let cancelled = false;
     try {
       const saved = JSON.parse(sessionStorage.getItem(`chatops_workspace_${account.id}`) ?? "null") as { pins?: number[]; projects?: Project[] } | null;
       setPins(saved?.pins ?? []); setProjects(saved?.projects ?? defaultProjects);
     } catch { setPins([]); setProjects(defaultProjects); }
     setMetaOwner(account.id);
-  }, [account?.id]);
+
+    if (token) {
+      void Promise.allSettled([
+        apiRequest<number[]>("/api/workspace/pins", token),
+        apiRequest<Project[]>("/api/workspace/projects", token),
+      ]).then(([pinsRes, projRes]) => {
+        if (cancelled) return;
+        if (pinsRes.status === "fulfilled" && Array.isArray(pinsRes.value)) {
+          setPins(pinsRes.value);
+        }
+        if (projRes.status === "fulfilled" && Array.isArray(projRes.value) && projRes.value.length > 0) {
+          setProjects(projRes.value);
+        }
+      });
+    }
+    return () => { cancelled = true; };
+  }, [account?.id, token]);
   useEffect(() => {
     if (account && metaOwner === account.id) sessionStorage.setItem(`chatops_workspace_${account.id}`, JSON.stringify({ pins, projects }));
   }, [pins, projects, account?.id, metaOwner]);
@@ -109,7 +126,12 @@ export function useWorkspace() {
     let answer = "";
     let completed = false;
     try {
-      const payload = regenerate ? { conversation_id: active, message_id: previous.at(-1)?.id, mode, web_tools: webTools } : { message: question, conversation_id: active, mode, web_tools: webTools };
+      let responseLanguage: string | undefined;
+      try {
+        const langPrefs = JSON.parse(localStorage.getItem("chatops_languages") ?? "{}") as { chat?: string };
+        if (langPrefs.chat && langPrefs.chat !== "auto") responseLanguage = langPrefs.chat;
+      } catch { /* ignore */ }
+      const payload = regenerate ? { conversation_id: active, message_id: previous.at(-1)?.id, mode, web_tools: webTools, response_language: responseLanguage } : { message: question, conversation_id: active, mode, web_tools: webTools, response_language: responseLanguage };
       const response = await apiFetch(`/api/chat/${regenerate ? "regenerate/stream" : "stream"}`, token, { ...json(payload), signal: controller.signal });
       await readChatStream(response, (event) => {
         if (controller.signal.aborted) return;
@@ -170,6 +192,6 @@ export function useWorkspace() {
     try { await apiRequest(`/api/rag/clear?conversation_id=${active}&filename=${encodeURIComponent(filename)}`, token, { method: "DELETE" }); setDocuments((current) => current.filter((item) => item.filename !== filename)); } catch (error) { report(error); }
   }
   function switchAccount(next: string) { if (busy.current) return; reset(); setAccount(null); setConversations([]); localStorage.setItem("chatops_token", next); setToken(next); }
-  return { token, account, setAccount, conversations, active, messages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
+  return { token, setToken, account, setAccount, conversations, active, messages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;

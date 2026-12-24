@@ -9,6 +9,16 @@ import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { createHash } from "node:crypto";
 import { HttpError } from "../../middleware/errors.js";
+import {
+  GOOGLE_AUTH_COOKIE,
+  authenticateWithGoogleCode,
+  buildGoogleAuthUrl,
+  consumeGoogleExchangeCode,
+  googleAuthCookieOptions,
+  isGoogleAuthConfigured,
+  signAccessToken,
+  verifyGoogleAuthState,
+} from "./auth.service.js";
 
 export const authRouter = Router();
 
@@ -79,8 +89,8 @@ authRouter.post("/login", async (req, res, next) => {
     if (!user || !await bcrypt.compare(body.password, user.password_hash) || !user.is_active) {
       return res.status(401).json({ detail: "Invalid credentials" });
     }
-    const accessToken = jwt.sign({ id: user.id, role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn as jwt.SignOptions["expiresIn"] });
-    res.json({ access_token: accessToken, token_type: "bearer", user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+    const accessToken = signAccessToken(user);
+    res.json({ access_token: accessToken, token_type: "bearer", user: { id: user.id, name: user.name, email: user.email, avatar_url: user.avatar_url, role: user.role } });
   } catch (error) { next(error); }
 });
 
@@ -89,5 +99,46 @@ authRouter.get("/me", requireAuth, async (req: AuthedRequest, res, next) => {
     const result = await pool.query("SELECT id,name,email,phone,avatar_url,role,is_active,created_at FROM users WHERE id=$1", [req.user?.id]);
     if (!result.rowCount) return res.status(404).json({ detail: "User not found" });
     res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+
+/* Google OAuth Sign-In */
+authRouter.get("/google/url", (_req, res) => {
+  if (!isGoogleAuthConfigured()) {
+    return res.status(503).json({ detail: "Google sign-in is not configured on the server." });
+  }
+  const { url, nonce } = buildGoogleAuthUrl();
+  res.cookie(GOOGLE_AUTH_COOKIE, nonce, googleAuthCookieOptions);
+  res.json({ url });
+});
+
+authRouter.get("/google/callback", async (req, res) => {
+  const cookies = Object.fromEntries(
+    (req.headers.cookie ?? "")
+      .split(";")
+      .map((item) => item.trim().split("=").map(decodeURIComponent))
+  );
+  try {
+    if (req.query.error) {
+      res.clearCookie(GOOGLE_AUTH_COOKIE, googleAuthCookieOptions);
+      return res.redirect(`${env.frontendUrl}/?auth_error=google_denied`);
+    }
+    const state = z.string().min(1).max(4096).parse(req.query.state);
+    const code = z.string().min(1).max(4096).parse(req.query.code);
+    verifyGoogleAuthState(state, cookies[GOOGLE_AUTH_COOKIE]);
+    res.clearCookie(GOOGLE_AUTH_COOKIE, googleAuthCookieOptions);
+    const exchangeCode = await authenticateWithGoogleCode(code);
+    res.redirect(`${env.frontendUrl}/?auth_code=${encodeURIComponent(exchangeCode)}`);
+  } catch (error) {
+    res.clearCookie(GOOGLE_AUTH_COOKIE, googleAuthCookieOptions);
+    const message = error instanceof HttpError ? error.message : "Google sign-in failed.";
+    res.redirect(`${env.frontendUrl}/?auth_error=${encodeURIComponent(message)}`);
+  }
+});
+
+authRouter.post("/google/exchange", (req, res, next) => {
+  try {
+    const { code } = z.object({ code: z.string().min(1).max(256) }).parse(req.body);
+    res.json(consumeGoogleExchangeCode(code));
   } catch (error) { next(error); }
 });
