@@ -1,42 +1,193 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { AgentModal, type AgentMode } from "../agent-modal";
 import { useWorkspace } from "./use-workspace";
 import { Sidebar } from "./sidebar";
+import { UserAvatar } from "./user-avatar";
 import { GlobalSearch } from "./global-search";
 import { Plugins } from "./plugins";
+import { ApiView } from "./api-view";
+import { InboxView } from "./inbox-view";
+import { AuthModal } from "./auth-modal";
 import { Settings } from "./settings";
-import { Voice } from "./voice";
+import { VoiceMode } from "./voice-mode";
+import { CreateProjectModal } from "./create-project-modal";
+import { AddModelModal, type CustomModelRecord } from "./add-model-modal";
+import { PromptComposer } from "./composer";
+import {
+  CapabilitiesFooter,
+  type CapAction,
+  type InfoModalType,
+} from "./capabilities-footer";
+import { Overlay } from "./overlay";
+import { apiRequest, requestError } from "../../lib/api";
+import { exchangeGoogleCode } from "../../lib/auth";
 import { ActionCard, Message } from "./message";
-import type { Mode } from "./types";
+import type { Project } from "./types";
 import { Announcement } from "./announcement";
 import { Suggestions } from "./suggestions";
+import { SnowfallBackground } from "./snowfall-background";
+import { SantaShowcase } from "./santa-popup";
+import { usePwaInstall } from "../pwa/pwa-manager";
+
+const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
+  about: {
+    title: "About ChatOps",
+    body: "ChatOps is a calm, unified AI workspace for chat, agentic workflows, code generation, plugins, and voice.",
+  },
+  terms: {
+    title: "Terms of Use",
+    body: "Use ChatOps responsibly in accordance with your workspace policies and applicable laws.",
+  },
+  privacy: {
+    title: "Privacy Policy",
+    body: "Your conversations, projects, and connected plugin tokens remain scoped to your authenticated ChatOps account.",
+  },
+  cookies: {
+    title: "Cookies",
+    body: "ChatOps uses local storage and essential session tokens to preserve your theme, drafts, and signed-in workspace.",
+  },
+};
 
 export function Workspace() {
   const w = useWorkspace();
-  const [sidebar, setSidebar] = useState(false), [view, setView] = useState("chat");
-  const [settings, setSettings] = useState(false), [voice, setVoice] = useState(false);
+  const [sidebar, setSidebar] = useState(false);
+  const [view, setView] = useState<"chat" | "api" | "plugins" | "inbox">("chat");
+  const [settings, setSettings] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
+  const [getAppsOpen, setGetAppsOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false);
+  const [voice, setVoice] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [chatAgentMode, setChatAgentMode] = useState<AgentMode>("chat");
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
+  const [generateImage, setGenerateImage] = useState(false);
+  const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
+  const [addModelOpen, setAddModelOpen] = useState(false);
+  const [customModels, setCustomModels] = useState<CustomModelRecord[]>([]);
+  const [infoModal, setInfoModal] = useState<InfoModalType | null>(null);
+  const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<"dark" | "light" | "system">("dark");
-  const end = useRef<HTMLDivElement>(null), upload = useRef<HTMLInputElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [w.messages]);
+  const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("dark");
+  const { installed: pwaInstalled, promptInstall } = usePwaInstall();
+  const end = useRef<HTMLDivElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
+  }, []);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [w.messages]);
+
+  useEffect(() => {
+    if (!w.token) {
+      setCustomModels([]);
+      return;
+    }
+    void apiRequest<CustomModelRecord[]>("/api/workspace/custom-models", w.token)
+      .then((rows) => {
+        if (Array.isArray(rows)) setCustomModels(rows);
+      })
+      .catch(() => undefined);
+  }, [w.token]);
+
   useEffect(() => {
     setSidebar(window.matchMedia("(min-width: 901px)").matches);
     const savedTheme = localStorage.getItem("chatops_theme");
-    if (savedTheme === "light" || savedTheme === "dark" || savedTheme === "system") setTheme(savedTheme);
+    if (
+      savedTheme === "light" ||
+      savedTheme === "dark" ||
+      savedTheme === "system"
+    ) {
+      setTheme(savedTheme);
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const authCode = params.get("auth_code");
+    const authError = params.get("auth_error");
+    if (authCode || authError) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+    if (authError) {
+      showToast(
+        authError === "google_denied"
+          ? "Google sign-in was cancelled."
+          : authError
+      );
+    } else if (authCode) {
+      void exchangeGoogleCode(authCode)
+        .then((session) => {
+          w.setToken(session.access_token);
+          w.setAccount(session.user);
+          showToast("Signed in with Google");
+        })
+        .catch((err) => {
+          showToast(requestError(err));
+        });
+    }
   }, []);
+
   useEffect(() => {
     const apply = () => {
-      const actual = theme === "system" ? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : theme;
+      const actual: "dark" | "light" =
+        theme === "system"
+          ? window.matchMedia("(prefers-color-scheme: light)").matches
+            ? "light"
+            : "dark"
+          : theme;
       document.documentElement.dataset.theme = actual;
+      setResolvedTheme(actual);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute(
+          "content",
+          actual === "light" ? "#f7f6f2" : "#181816"
+        );
+      }
     };
     apply();
-    try { localStorage.setItem("chatops_theme", theme); } catch { /* Storage may be disabled. */ }
+    try {
+      localStorage.setItem("chatops_theme", theme);
+    } catch {
+      /* Storage may be disabled. */
+    }
     const media = window.matchMedia("(prefers-color-scheme: light)");
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [theme]);
+
+  // Listen for chatops:open-agent-modal & chatops:agent-modal-result
+  useEffect(() => {
+    const onOpenAgent = () => setAgentModalOpen(true);
+    const onAgentResult = (event: Event) => {
+      const accepted = Boolean(
+        (event as CustomEvent<{ accepted?: boolean }>).detail?.accepted
+      );
+      if (accepted) {
+        setChatAgentMode("agent");
+        showToast("Agent mode enabled");
+      } else {
+        setChatAgentMode("chat");
+      }
+    };
+    window.addEventListener("chatops:open-agent-modal", onOpenAgent);
+    window.addEventListener("chatops:agent-modal-result", onAgentResult);
+    return () => {
+      window.removeEventListener("chatops:open-agent-modal", onOpenAgent);
+      window.removeEventListener("chatops:agent-modal-result", onAgentResult);
+    };
+  }, [showToast]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -44,88 +195,788 @@ export function Workspace() {
         setSearchOpen((value) => !value);
       } else if (event.key === "Escape") {
         if (searchOpen) setSearchOpen(false);
+        else if (agentModalOpen) {
+          setAgentModalOpen(false);
+          window.dispatchEvent(
+            new CustomEvent("chatops:agent-modal-result", {
+              detail: { accepted: false },
+            })
+          );
+        } else if (projectModalOpen) setProjectModalOpen(false);
+        else if (infoModal) setInfoModal(null);
         else setSidebar(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen]);
-  return <main className={`workspace-app ${sidebar ? "sidebar-open" : ""}`}>
-    {sidebar && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setSidebar(false)} />}
-    <Sidebar state={w} theme={theme} close={() => setSidebar(false)} onSearch={() => setSearchOpen(true)} settings={() => setSettings(true)} plugins={() => { setView("plugins"); setSidebar(false); }} voice={() => { setVoice(true); setSidebar(false); }} />
-    <section className="workspace-main">
-      <div className="bottom-grid" aria-hidden="true" />
-      <header className="workspace-topbar">
-        {!sidebar && (
-          <button
-            type="button"
-            className="sidebar-open-btn group"
-            aria-label="Open sidebar"
-            aria-expanded={sidebar}
-            aria-controls="workspace-navigation"
-            onClick={() => setSidebar(true)}
-          >
-            <Image
-              src={theme === "light" ? "/chatops-logo-light.svg" : "/chatops-logo.svg"}
-              alt="ChatOps"
-              className="logo-icon"
-              width={24}
-              height={24}
-              style={{ objectFit: "contain" }}
-            />
-            <svg
-              width={24}
-              height={24}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="toggle-icon"
-              aria-hidden="true"
+  }, [searchOpen, agentModalOpen, projectModalOpen, infoModal]);
+
+  function focusComposer() {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.setTimeout(() => {
+      document
+        .querySelector<HTMLTextAreaElement>(".workspace-composer textarea")
+        ?.focus();
+    }, 350);
+  }
+
+  function handleCapAction(action: CapAction) {
+    switch (action) {
+      case "top":
+        focusComposer();
+        break;
+      case "build":
+        w.setDraft(
+          "Build a warm editorial bakery landing page with a menu section, daily specials, and an order form."
+        );
+        focusComposer();
+        break;
+      case "agent":
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.dispatchEvent(new CustomEvent("chatops:open-agent-modal"));
+        break;
+      case "image":
+        setGenerateImage(true);
+        focusComposer();
+        showToast("Generate image enabled");
+        break;
+      case "plugins":
+        setView("plugins");
+        setSidebar(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        break;
+      case "api":
+        setView("api");
+        setSidebar(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        break;
+      case "models":
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.setTimeout(() => {
+          setOpenModelMenuSignal((n) => n + 1);
+        }, 320);
+        break;
+      case "voice":
+        setVoice(true);
+        break;
+      case "apps":
+        setGetAppsOpen(true);
+        break;
+      case "github":
+        setGithubOpen(true);
+        break;
+    }
+  }
+
+  const isEmptyHome = !w.messages.length && !(w.loading && w.account);
+
+  return (
+    <main className={`workspace-app ${sidebar ? "sidebar-open" : ""}`}>
+      {sidebar && (
+        <button
+          className="sidebar-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setSidebar(false)}
+        />
+      )}
+      <Sidebar
+        state={w}
+        resolvedTheme={resolvedTheme}
+        activeView={view}
+        isOpen={sidebar}
+        onExpand={() => setSidebar(true)}
+        close={() => setSidebar(false)}
+        onSearch={() => setSearchOpen(true)}
+        onNewChat={() => setView("chat")}
+        onApi={() => setView("api")}
+        onPlugins={() => setView("plugins")}
+        onInbox={() => setView("inbox")}
+        onOpenAuth={() => setAuthModalMode("login")}
+        onOpenAccount={() => setAccountModalOpen(true)}
+        onOpenSettings={() => setSettings(true)}
+        onOpenGetApps={() => setGetAppsOpen(true)}
+        onOpenGitHub={() => setGithubOpen(true)}
+        onOpenInfo={(info) => setInfoModal(info)}
+        onCreateProject={() => {
+          setEditingProject(null);
+          setProjectModalOpen(true);
+        }}
+        onEditProject={(project) => {
+          setEditingProject(project);
+          setProjectModalOpen(true);
+        }}
+      />
+      <section className="workspace-main">
+        <SnowfallBackground theme={resolvedTheme} />
+        <SantaShowcase sidebarOpen={sidebar} />
+        <header className="workspace-topbar">
+          {!sidebar && (
+            <button
+              type="button"
+              className="sidebar-open-btn group"
+              aria-label="Open sidebar"
+              aria-expanded={sidebar}
+              aria-controls="workspace-navigation"
+              onClick={() => setSidebar(true)}
             >
-              <rect width="18" height="18" x="3" y="3" rx="2" />
-              <path d="M9 3v18" />
-              <path d="m14 9 3 3-3 3" />
-            </svg>
-          </button>
-        )}
-        {!w.account && <nav className="topbar-auth" aria-label="Account">
-          <Link className="topbar-login" href="/login">Log in</Link>
-          <Link className="topbar-signup" href="/register">Sign up for free</Link>
-        </nav>}
-      </header>
-      {view === "plugins" ? <Plugins token={w.token} back={() => setView("chat")} /> : <div className={`chat-workspace ${w.messages.length || w.loading && w.account ? "has-messages" : ""}`}>
-        {!w.messages.length && !(w.loading && w.account) && <>
-          <Announcement />
-          <div className="workspace-hero"><h1>Make <em>anything</em> happen</h1><p>Build, create, and explore what&apos;s possible with the best AI models</p></div>
-        </>}
-        <div className="chat-stream" aria-live="polite" aria-busy={w.sending || w.loading}>{w.loading && w.account && <p role="status">Loading conversation…</p>}{w.messages.map((message, index) => <Message key={message.id} message={message} token={w.token} last={index === w.messages.length - 1} pending={w.sending} regenerate={() => void w.send("", undefined, true)} />)}{w.toolStatus && <p role="status" className="tool-status">{w.toolStatus}</p>}{w.actions.map((action, index) => <ActionCard key={`${action.name}-${index}`} action={action} token={w.token} />)}<div ref={end} /></div>
-        <div className="composer-wrapper">{w.notice && <p className="workspace-notice" role="status">{w.notice} {!w.token && <Link href="/login">Sign in</Link>}</p>}
-          <form className="workspace-composer" onSubmit={(event) => { event.preventDefault(); void w.send(); }}>
-            {w.documents.length > 0 && <div className="document-chips">{w.documents.map((file) => <span key={file.filename}>{file.filename}<button type="button" disabled={w.sending} aria-label={`Remove ${file.filename}`} onClick={() => void w.clearDocument(file.filename)}>×</button></span>)}</div>}
-            <textarea aria-label="Message" placeholder="Get something done…" value={w.draft} onChange={(event) => w.setDraft(event.target.value)} rows={1} maxLength={10_000} disabled={w.sending || w.loading} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-            <div className="composer-toolbar"><input ref={upload} className="hidden-input" type="file" accept=".pdf,.txt,.csv,.md,.json,.log" onChange={(event) => { const file = event.target.files?.[0]; if (file) void w.upload(file); event.target.value = ""; }} /><button type="button" className="icon-button" aria-label="Upload document" disabled={w.sending || w.loading} onClick={() => upload.current?.click()}>＋</button>
-              <button type="button" aria-pressed={w.webTools} className={w.webTools ? "pill active" : "pill"} onClick={() => w.setWebTools(!w.webTools)}>{w.webTools ? "◎ Web Tools" : "♧ Normal"}</button>
-              <label className="mode-control"><span className="visually-hidden">Chat mode</span><select aria-label="Chat mode" value={w.mode} disabled={w.sending} onChange={(event) => w.setMode(event.target.value as Mode)}><option>DeepThink</option><option>Quick Answer</option><option>Balanced</option><option disabled>Research · coming soon</option></select></label>
-              <div className="toolbar-spacer" /><button type="button" aria-label="Voice" className="pill voice-open" disabled={w.sending} onClick={() => setVoice(true)}>♩ Voice</button>{w.sending ? <button type="button" className="send-button" aria-label="Stop generating" onClick={w.stop}>■</button> : <button type="submit" className="send-button" aria-label="Send" disabled={!w.draft.trim() || w.loading}>➤</button>}
+              <Image
+                src={
+                  resolvedTheme === "light"
+                    ? "/assets/chatops-logo-light.svg"
+                    : "/assets/chatops-logo.svg"
+                }
+                alt="ChatOps"
+                className="logo-icon"
+                width={24}
+                height={24}
+                style={{ objectFit: "contain" }}
+              />
+              <svg
+                width={24}
+                height={24}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="toggle-icon"
+                aria-hidden="true"
+              >
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M9 3v18" />
+                <path d="m14 9 3 3-3 3" />
+              </svg>
+            </button>
+          )}
+          {!w.account && (
+            <nav className="topbar-auth" aria-label="Account">
+              <button
+                type="button"
+                className="topbar-login"
+                onClick={() => setAuthModalMode("login")}
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                className="topbar-signup"
+                onClick={() => setAuthModalMode("register")}
+              >
+                Sign up for free
+              </button>
+            </nav>
+          )}
+        </header>
+
+        {view === "api" ? (
+          <ApiView
+            token={w.token}
+            resolvedTheme={resolvedTheme}
+            onBack={() => setView("chat")}
+            onRequireAuth={() => setAuthModalMode("login")}
+            onToast={showToast}
+          />
+        ) : view === "inbox" ? (
+          <InboxView token={w.token} onBack={() => setView("chat")} />
+        ) : view === "plugins" ? (
+          <Plugins
+            token={w.token}
+            back={() => setView("chat")}
+            onOpenAuth={() => setAuthModalMode("login")}
+          />
+        ) : (
+          <>
+            <div
+              className={`chat-workspace ${!isEmptyHome ? "has-messages" : ""}`}
+            >
+              {isEmptyHome ? (
+                <>
+                  <div className="bottom-grid" aria-hidden="true" />
+                  <Announcement />
+                  <div className="workspace-hero-stage">
+                    <div className="workspace-hero-column">
+                      <div className="workspace-hero">
+                        <h1>
+                          Make <em>anything</em> happen
+                        </h1>
+                        <p>
+                          Build, create, and explore what&apos;s possible with
+                          the best AI models
+                        </p>
+                      </div>
+                      {w.notice && (
+                        <p className="workspace-notice" role="status">
+                          {w.notice}{" "}
+                          {!w.token && (
+                            <button
+                              type="button"
+                              className="inline-auth-link"
+                              onClick={() => setAuthModalMode("login")}
+                            >
+                              Sign in
+                            </button>
+                          )}
+                        </p>
+                      )}
+                      <PromptComposer
+                        draft={w.draft}
+                        setDraft={w.setDraft}
+                        sending={w.sending}
+                        loading={w.loading}
+                        setMode={w.setMode}
+                        webTools={w.webTools}
+                        setWebTools={w.setWebTools}
+                        generateImage={generateImage}
+                        setGenerateImage={setGenerateImage}
+                        documents={w.documents}
+                        onUpload={w.upload}
+                        onClearDocument={w.clearDocument}
+                        onSend={w.send}
+                        onStop={w.stop}
+                        chatAgentMode={chatAgentMode}
+                        onSelectChatMode={() => setChatAgentMode("chat")}
+                        onOpenVoiceMode={() => setVoice(true)}
+                        onToast={showToast}
+                        openModelMenuSignal={openModelMenuSignal}
+                        customModels={customModels}
+                        onOpenAddModel={() => {
+                          if (!w.token) {
+                            setAuthModalMode("login");
+                            return;
+                          }
+                          setAddModelOpen(true);
+                        }}
+                      />
+                      {!w.notice && (
+                        <Suggestions
+                          onSelect={(prompt) => {
+                            w.setDraft(prompt);
+                            document
+                              .querySelector<HTMLTextAreaElement>(
+                                ".workspace-composer textarea"
+                              )
+                              ?.focus();
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  <div className="learn-more-wrap">
+                    <button
+                      type="button"
+                      className="learn-more-btn"
+                      id="learn-more-btn"
+                      onClick={() => {
+                        document
+                          .getElementById("capabilities-section")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                    >
+                      <span>Learn more</span>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <polyline points="7 14 12 19 17 14" />
+                      </svg>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className="chat-stream"
+                    aria-live="polite"
+                    aria-busy={w.sending || w.loading}
+                  >
+                    {w.loading && w.account && (
+                      <p role="status">Loading conversation…</p>
+                    )}
+                    {w.messages.map((message, index) => (
+                      <Message
+                        key={message.id}
+                        message={message}
+                        token={w.token}
+                        last={index === w.messages.length - 1}
+                        pending={w.sending}
+                        regenerate={() => void w.send("", undefined, true)}
+                      />
+                    ))}
+                    {w.toolStatus && (
+                      <p role="status" className="tool-status">
+                        {w.toolStatus}
+                      </p>
+                    )}
+                    {w.actions.map((action, index) => (
+                      <ActionCard
+                        key={`${action.name}-${index}`}
+                        action={action}
+                        token={w.token}
+                      />
+                    ))}
+                    <div ref={end} />
+                  </div>
+
+                  <div className="composer-wrapper">
+                    {w.notice && (
+                      <p className="workspace-notice" role="status">
+                        {w.notice}{" "}
+                        {!w.token && (
+                          <button
+                            type="button"
+                            className="inline-auth-link"
+                            onClick={() => setAuthModalMode("login")}
+                          >
+                            Sign in
+                          </button>
+                        )}
+                      </p>
+                    )}
+                    <PromptComposer
+                      draft={w.draft}
+                      setDraft={w.setDraft}
+                      sending={w.sending}
+                      loading={w.loading}
+                      setMode={w.setMode}
+                      webTools={w.webTools}
+                      setWebTools={w.setWebTools}
+                      generateImage={generateImage}
+                      setGenerateImage={setGenerateImage}
+                      documents={w.documents}
+                      onUpload={w.upload}
+                      onClearDocument={w.clearDocument}
+                      onSend={w.send}
+                      onStop={w.stop}
+                      chatAgentMode={chatAgentMode}
+                      onSelectChatMode={() => setChatAgentMode("chat")}
+                      onOpenVoiceMode={() => setVoice(true)}
+                      onToast={showToast}
+                      openModelMenuSignal={openModelMenuSignal}
+                    />
+                  </div>
+                </>
+              )}
             </div>
-          </form>
-          {!w.messages.length && !w.notice && <Suggestions onSelect={(prompt) => { w.setDraft(prompt); document.querySelector<HTMLTextAreaElement>(".workspace-composer textarea")?.focus(); }} />}
+
+            {isEmptyHome && (
+              <CapabilitiesFooter
+                resolvedTheme={resolvedTheme}
+                onCapAction={handleCapAction}
+                onInfoModal={(info) => setInfoModal(info)}
+                onSupportAction={(kind) =>
+                  showToast(
+                    kind === "help"
+                      ? "Help Center documentation is available in docs/"
+                      : "Bug reports can be submitted on GitHub"
+                  )
+                }
+                onSocial={(network) => {
+                  const urls: Record<string, string> = {
+                    X: "https://x.com",
+                    LinkedIn: "https://www.linkedin.com",
+                    YouTube: "https://www.youtube.com",
+                    Discord: "https://discord.com",
+                  };
+                  const url = urls[network];
+                  if (url) window.open(url, "_blank", "noopener,noreferrer");
+                }}
+              />
+            )}
+          </>
+        )}
+      </section>
+
+      <GlobalSearch
+        open={searchOpen}
+        conversations={w.conversations}
+        onClose={() => setSearchOpen(false)}
+        onSelect={(id) => {
+          void w.open(id);
+          if (window.matchMedia("(max-width: 900px)").matches) setSidebar(false);
+        }}
+      />
+      {settings && w.account && (
+        <Settings
+          token={w.token}
+          account={w.account}
+          updated={w.setAccount}
+          close={() => setSettings(false)}
+          theme={theme}
+          setTheme={setTheme}
+          onSignOut={w.signOut}
+          onToast={showToast}
+          customModels={customModels}
+          onOpenAddModel={() => setAddModelOpen(true)}
+          onDeleteCustomModel={(id) => {
+            setCustomModels((prev) => prev.filter((m) => m.id !== id));
+            if (w.token) {
+              void apiRequest(`/api/workspace/custom-models/${id}`, w.token, {
+                method: "DELETE",
+              }).catch(() => undefined);
+            }
+            showToast("Custom model removed");
+          }}
+        />
+      )}
+      {accountModalOpen && w.account && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAccountModalOpen(false);
+          }}
+        >
+          <section
+            className="compact-modal-card account-only-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Account"
+          >
+            <button
+              type="button"
+              className="modal-close-btn"
+              aria-label="Close account modal"
+              onClick={() => setAccountModalOpen(false)}
+            >
+              ×
+            </button>
+            <div className="settings-account-row">
+              <UserAvatar
+                src={w.account.avatar_url}
+                name={w.account.name}
+                className="settings-avatar-lg"
+              />
+              <div className="settings-account-info">
+                <strong>{w.account.name}</strong>
+                <div className="settings-email-row">
+                  <span className="settings-email-pill">
+                    <img src="/assets/google-g.svg" alt="" width={13} height={13} />
+                    <span>{w.account.email}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="settings-dots-btn"
+                    aria-label="Open settings"
+                    onClick={() => {
+                      setAccountModalOpen(false);
+                      setSettings(true);
+                    }}
+                  >
+                    ···
+                  </button>
+                </div>
+              </div>
+            </div>
+            <label className="checkbox-row account-only-check">
+              <input type="checkbox" defaultChecked />
+              <span>Yes, keep me posted on what&apos;s new</span>
+            </label>
+            <button
+              type="button"
+              className="account-signout-full"
+              onClick={() => {
+                setAccountModalOpen(false);
+                w.signOut();
+              }}
+            >
+              <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Sign Out</span>
+            </button>
+          </section>
         </div>
-      </div>}
-    </section>
-    <GlobalSearch
-      open={searchOpen}
-      conversations={w.conversations}
-      onClose={() => setSearchOpen(false)}
-      onSelect={(id) => {
-        void w.open(id);
-        if (window.matchMedia("(max-width: 900px)").matches) setSidebar(false);
-      }}
-    />
-    {settings && w.account && <Settings token={w.token} account={w.account} updated={w.setAccount} close={() => setSettings(false)} theme={theme} setTheme={setTheme} />}
-    {voice && <Voice token={w.token} close={() => setVoice(false)} send={w.send} stopChat={w.stop} lastReply={w.messages.filter((message) => message.role === "assistant").at(-1)?.content ?? ""} />}
-  </main>;
+      )}
+      {getAppsOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGetAppsOpen(false);
+          }}
+        >
+          <section
+            className="compact-modal-card apps-github-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="get-apps-title"
+          >
+            <button
+              type="button"
+              className="modal-close-btn"
+              aria-label="Close Get ChatOps Apps"
+              onClick={() => setGetAppsOpen(false)}
+            >
+              ×
+            </button>
+            <h2 id="get-apps-title" className="compact-modal-title">
+              Get ChatOps Apps
+            </h2>
+            <p className="compact-modal-sub">
+              Use ChatOps everywhere — install the web app, browser extension, or
+              desktop companion.
+            </p>
+            <div className="compact-item-list">
+              <div className="compact-item-row">
+                <span className="compact-item-icon" aria-hidden="true">▭</span>
+                <div className="compact-item-copy">
+                  <strong>Web App (PWA)</strong>
+                  <span>Install directly to your dock or home screen</span>
+                </div>
+                <button
+                  type="button"
+                  className="compact-btn-light"
+                  disabled={pwaInstalled}
+                  onClick={async () => {
+                    const result = await promptInstall();
+                    if (result === "accepted") {
+                      showToast("ChatOps installed!");
+                      setGetAppsOpen(false);
+                    } else if (result === "unavailable") {
+                      showToast("Click the Install icon in your browser URL bar");
+                    }
+                  }}
+                >
+                  {pwaInstalled ? "Installed" : "Install"}
+                </button>
+              </div>
+              <div className="compact-item-row">
+                <span className="compact-item-icon" aria-hidden="true">⚒</span>
+                <div className="compact-item-copy">
+                  <strong>Browser Extension</strong>
+                  <span>Quick sidebar access across Chrome, Edge &amp; Arc</span>
+                </div>
+                <button
+                  type="button"
+                  className="compact-btn-dark"
+                  onClick={() => showToast("Browser extension coming soon")}
+                >
+                  Add
+                </button>
+              </div>
+              <div className="compact-item-row">
+                <span className="compact-item-icon" aria-hidden="true">▯</span>
+                <div className="compact-item-copy">
+                  <strong>Mobile &amp; Desktop</strong>
+                  <span>macOS, Windows, iOS &amp; Android builds</span>
+                </div>
+                <button type="button" className="compact-btn-dark" disabled>
+                  Soon
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+      {githubOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGithubOpen(false);
+          }}
+        >
+          <section
+            className="compact-modal-card apps-github-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="github-modal-title"
+          >
+            <button
+              type="button"
+              className="modal-close-btn"
+              aria-label="Close GitHub modal"
+              onClick={() => setGithubOpen(false)}
+            >
+              ×
+            </button>
+            <div className="github-modal-head">
+              <span className="compact-item-icon" aria-hidden="true">
+                <svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 .5a12 12 0 0 0-3.79 23.4c.6.11.82-.26.82-.58v-2.02c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.74.08-.74 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.34-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.6-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .5Z" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="github-modal-title" className="compact-modal-title">
+                  ChatOps on GitHub
+                </h2>
+                <p className="compact-modal-sub" style={{ margin: 0 }}>
+                  Explore the source code or star the repo to support us.
+                </p>
+              </div>
+            </div>
+            <div className="compact-item-list">
+              <div className="compact-item-row">
+                <div className="compact-item-copy">
+                  <strong>Rate us with a star</strong>
+                  <span>Help others discover the ChatOps workspace</span>
+                </div>
+                <a
+                  href="https://github.com/rajesh-kayal-dev/chatops-ai"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="compact-btn-light"
+                  style={{ textDecoration: "none" }}
+                >
+                  ★ Star
+                </a>
+              </div>
+              <div className="compact-item-row">
+                <div className="compact-item-copy">
+                  <strong>Source code</strong>
+                  <span>github.com/rajesh-kayal-dev/chatops-ai</span>
+                </div>
+                <button
+                  type="button"
+                  className="compact-btn-dark"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(
+                      "https://github.com/rajesh-kayal-dev/chatops-ai"
+                    );
+                    showToast("Repository URL copied");
+                  }}
+                >
+                  Copy URL
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+      <AddModelModal
+        open={addModelOpen}
+        token={w.token}
+        onClose={() => setAddModelOpen(false)}
+        onRequireAuth={() => setAuthModalMode("login")}
+        onAdded={(model) => {
+          setCustomModels((prev) => [
+            model,
+            ...prev.filter((m) => m.id !== model.id),
+          ]);
+          showToast(`${model.display_name} added to your models`);
+        }}
+      />
+      <AuthModal
+        open={authModalMode !== null}
+        initialMode={authModalMode ?? "login"}
+        resolvedTheme={resolvedTheme}
+        onClose={() => setAuthModalMode(null)}
+        onAuthenticated={(token, user) => {
+          w.setToken(token);
+          w.setAccount(user);
+        }}
+        onToast={showToast}
+        onOpenInfo={(info) => setInfoModal(info)}
+      />
+      <VoiceMode
+        open={voice}
+        token={w.token}
+        resolvedTheme={resolvedTheme}
+        lastReply={
+          w.messages
+            .filter((message) => message.role === "assistant")
+            .at(-1)?.content ?? ""
+        }
+        onClose={() => setVoice(false)}
+        onSend={w.send}
+      />
+      <CreateProjectModal
+        open={projectModalOpen}
+        editingProject={editingProject}
+        onClose={() => {
+          setProjectModalOpen(false);
+          setEditingProject(null);
+        }}
+        onSave={({ name, iconId, color, memory }) => {
+          if (editingProject) {
+            w.setProjects((items) =>
+              items.map((p) =>
+                p.id === editingProject.id
+                  ? { ...p, name, iconId, color, memory }
+                  : p
+              )
+            );
+            if (w.token && /^[0-9a-f-]{36}$/i.test(editingProject.id)) {
+              void apiRequest(`/api/workspace/projects/${editingProject.id}`, w.token, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, iconId, color, memory }),
+              }).catch(() => undefined);
+            }
+          } else {
+            const tempId = crypto.randomUUID();
+            w.setProjects((items) => [
+              ...items,
+              {
+                id: tempId,
+                name,
+                iconId,
+                color,
+                memory,
+                chat_ids: [],
+              },
+            ]);
+            if (w.token) {
+              void apiRequest<Project>("/api/workspace/projects", w.token, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, iconId, color, memory, chat_ids: [] }),
+              })
+                .then((saved) => {
+                  w.setProjects((items) =>
+                    items.map((p) => (p.id === tempId ? saved : p))
+                  );
+                })
+                .catch(() => undefined);
+            }
+          }
+        }}
+      />
+      {infoModal && (
+        <Overlay
+          title={INFO_CONTENT[infoModal].title}
+          close={() => setInfoModal(null)}
+        >
+          <p>{INFO_CONTENT[infoModal].body}</p>
+        </Overlay>
+      )}
+      <div id="agent-modal-root">
+        <AgentModal
+          isOpen={agentModalOpen}
+          onClose={() => {
+            setAgentModalOpen(false);
+            window.dispatchEvent(
+              new CustomEvent("chatops:agent-modal-result", {
+                detail: { accepted: false },
+              })
+            );
+          }}
+          onTryAgent={() => {
+            setAgentModalOpen(false);
+            window.dispatchEvent(
+              new CustomEvent("chatops:agent-modal-result", {
+                detail: { accepted: true },
+              })
+            );
+          }}
+        />
+      </div>
+      {toast && (
+        <div className="toast" id="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+    </main>
+  );
 }

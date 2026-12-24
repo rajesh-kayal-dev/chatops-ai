@@ -37,7 +37,6 @@ desktop.ini
 
 # TypeScript
 *.tsbuildinfo
-Nexora-AI-main
 # Testing
 playwright-report/
 test-results/

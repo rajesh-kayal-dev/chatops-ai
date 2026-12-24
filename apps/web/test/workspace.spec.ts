@@ -35,19 +35,22 @@ test("public workspace matches the reference navigation with separate auth route
   await expect(page.getByRole("button", { name: /Make a game/ })).toBeVisible();
   await page.screenshot({ path: "test-results/desktop-workspace.png" });
   await page.getByRole("button", { name: "View more" }).click();
-  await expect(page.getByRole("button", { name: /Explore an idea/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Analyze data/ })).toBeVisible();
   await page.getByRole("button", { name: "View less" }).click();
   await page.getByRole("button", { name: "Dismiss announcement" }).click();
   await expect(page.locator(".announcement")).toHaveCount(0);
   await page.getByRole("button", { name: /Make a game/ }).click();
-  await expect(message(page)).toHaveValue("Help me build a playable browser game");
+  await expect(message(page)).toHaveValue("Make a playable browser game with keyboard controls and a high score tracker.");
   await message(page).clear();
   await message(page).fill("Hello"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Sign in to send messages");
-  await page.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Log in", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("link", { name: /Create one/ }).click();
-  await expect(page).toHaveURL(/\/register$/);
+  await page.getByRole("navigation", { name: "Account" }).getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Log In or Create Account" })).toBeVisible();
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  await page.locator("#auth-dialog").getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Log In or Create Account" })).toBeVisible();
+  await page.getByRole("button", { name: "Close modal", exact: true }).click();
   expect(pageErrors).toEqual([]);
 });
 
@@ -142,8 +145,9 @@ test("pins, project creation and assignment behave like the reference workspace"
   await page.getByLabel("Actions for First conversation", { exact: true }).click();
   await page.getByRole("button", { name: "Pin", exact: true }).click();
   await expect(page.locator(".sidebar-lists > details").first().getByRole("button", { name: "First conversation", exact: true })).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Research project"));
   await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByLabel("Project name").fill("Research project");
+  await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.locator("summary").filter({ hasText: "Research project" })).toBeVisible();
   await page.reload(); await nav(page);
   await expect(page.locator("summary").filter({ hasText: "Research project" })).toBeVisible();
@@ -176,19 +180,21 @@ test("mobile drawer closes with Escape and the voice overlay exposes real contro
   await nav(page);
   await expect(page.locator(".workspace-sidebar")).toBeVisible();
   await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: "Open sidebar" })).toBeVisible();
-  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  await page.getByRole("button", { name: "Use voice mode", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible(); await expect(page.getByRole("button", { name: "Start conversation" })).toBeVisible();
   await page.getByRole("button", { name: "Start conversation" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Sign in" })).toBeVisible();
   await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("login failures permit recovery and password visibility is accessible", async ({ page }) => {
-  await page.route("**/api/auth/login", (route) => route.abort("failed")); await page.goto("/login");
-  await page.getByRole("textbox", { name: "Email", exact: true }).fill("test@example.invalid");
-  await page.getByLabel("Password", { exact: true }).fill("test-password");
-  await page.getByRole("button", { name: "Show password" }).click(); await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("type", "text");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Unable to reach ChatOps" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
+test("auth modal validates email and toggles password visibility in register mode", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Account" }).getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+  await expect(page.locator("#auth-dialog").getByRole("alert")).toContainText("valid email");
+  await page.getByRole("button", { name: "Register", exact: true }).click();
+  const password = page.getByPlaceholder("Create password");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Show password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
 });
