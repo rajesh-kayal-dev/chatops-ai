@@ -1,0 +1,2338 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChatOps — Make anything happen</title>
+    <meta
+      name="description"
+      content="Build, create, and explore what's possible with AI models in a clean, minimal ChatOps workspace."
+    />
+    <meta property="og:title" content="ChatOps — Make anything happen" />
+    <meta
+      property="og:description"
+      content="Build, create, and explore what's possible with AI models in a clean, minimal ChatOps workspace."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#181816" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+    <link rel="apple-touch-icon" href="./assets/favicon.svg" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app-shell">
+      <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-header">
+          <a href="#top" class="brand-link" aria-label="ChatOps home">
+            <span class="brand-logo-slot">
+              <img
+                src="./assets/chatops-logo.svg"
+                alt=""
+                class="brand-logo"
+                width="20"
+                height="20"
+              />
+            </span>
+            <span class="brand-wordmark">ChatOps</span>
+          </a>
+
+          <div class="header-actions">
+            <button
+              type="button"
+              class="icon-btn"
+              id="header-search-btn"
+              aria-label="Search"
+              title="Search"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="20" y1="20" x2="16.2" y2="16.2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon-btn sidebar-toggle"
+              id="sidebar-collapse-btn"
+              aria-label="Close sidebar"
+              aria-expanded="true"
+              title="Close sidebar"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="9" y1="4" x2="9" y2="20" />
+              </svg>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="rail-logo-toggle"
+            id="collapsed-toggle-btn"
+            aria-label="Open sidebar"
+            aria-expanded="false"
+            title="Open sidebar"
+          >
+            <img
+              src="./assets/chatops-logo.svg"
+              alt=""
+              class="rail-icon rail-logo-img"
+              width="20"
+              height="20"
+            />
+            <svg class="rail-icon rail-toggle-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <line x1="9" y1="4" x2="9" y2="20" />
+            </svg>
+          </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Primary">
+          <button type="button" class="nav-item is-active" data-nav="new-chat" aria-current="page" title="New Chat" aria-label="New Chat">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                <line x1="12" y1="8.5" x2="12" y2="14.5" />
+                <line x1="9" y1="11.5" x2="15" y2="11.5" />
+              </svg>
+            </span>
+            <span class="nav-label">New Chat</span>
+          </button>
+
+          <button type="button" class="nav-item" data-nav="api" title="API" aria-label="API">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="8 7 3 12 8 17" />
+                <polyline points="16 7 21 12 16 17" />
+                <line x1="13.5" y1="5" x2="10.5" y2="19" />
+              </svg>
+            </span>
+            <span class="nav-label">API</span>
+            <span class="nav-tag" aria-label="New feature">NEW</span>
+          </button>
+
+          <button type="button" class="nav-item" data-nav="plugins" title="Plugins" aria-label="Plugins">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.5" y="3.5" width="7" height="7" rx="1.2" />
+                <rect x="13.5" y="3.5" width="7" height="7" rx="1.2" />
+                <rect x="3.5" y="13.5" width="7" height="7" rx="1.2" />
+                <rect x="13.5" y="13.5" width="7" height="7" rx="1.2" />
+              </svg>
+            </span>
+            <span class="nav-label">Plugins</span>
+          </button>
+
+          <button type="button" class="nav-item" data-nav="inbox" id="nav-inbox" title="Inbox" aria-label="Inbox" hidden>
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </span>
+            <span class="nav-label">Inbox</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-sections">
+          <div class="sidebar-section">
+            <button
+              type="button"
+              class="section-toggle"
+              id="pinned-toggle-btn"
+              aria-expanded="true"
+              aria-controls="pinned-section-body"
+            >
+              <span>Pinned</span>
+              <span class="chevron-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="section-body" id="pinned-section-body">
+              <p class="section-empty" id="pinned-empty">
+                <button type="button" class="section-auth-link" data-open-auth="login">Sign in</button> to view pinned chats.
+              </p>
+            </div>
+          </div>
+
+          <div class="sidebar-section">
+            <button
+              type="button"
+              class="section-toggle"
+              id="recents-toggle-btn"
+              aria-expanded="true"
+              aria-controls="recents-section-body"
+            >
+              <span>Recents</span>
+              <span class="chevron-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </span>
+            </button>
+            <div class="section-body" id="recents-section-body">
+              <p class="section-empty" id="recents-empty">
+                <button type="button" class="section-auth-link" data-open-auth="login">Log in</button> to view your chats.
+              </p>
+              <div class="section-list" id="recents-list" hidden></div>
+            </div>
+          </div>
+
+          <div class="sidebar-section">
+            <div class="section-header-row">
+              <span class="section-label">Projects</span>
+              <button
+                type="button"
+                class="section-add-btn"
+                id="projects-add-btn"
+                aria-label="New project"
+                title="New project"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+              </button>
+            </div>
+            <div class="section-body" id="projects-section-body">
+              <p class="section-empty" id="projects-empty">
+                <button type="button" class="section-auth-link" data-open-auth="login">Log in</button> to use projects.
+              </p>
+              <div class="section-list" id="projects-list" hidden></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="sidebar-promo" id="sidebar-logged-out">
+            <p class="promo-title">Unlock more with ChatOps</p>
+            <p class="promo-text">
+              Sign up for free to access the world's top AI models for chatting,
+              coding, and creating, all in one place.
+            </p>
+            <button type="button" class="btn btn-light btn-block" data-open-auth="login">
+              Log In
+            </button>
+          </div>
+
+          <div class="sidebar-account" id="sidebar-logged-in" hidden>
+            <div class="account-bar">
+              <button
+                type="button"
+                class="account-trigger"
+                id="account-menu-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="account-menu"
+              >
+                <span class="account-avatar" id="account-avatar" aria-hidden="true">R</span>
+                <span class="account-summary">
+                  <span class="account-name" id="account-name">User</span>
+                  <span class="account-plan" id="account-plan">· Free</span>
+                </span>
+                <svg class="account-chevrons" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="account-devices-btn"
+                id="account-devices-btn"
+                aria-label="Desktop and mobile app"
+                title="Desktop & mobile"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2.5" y="4" width="14" height="10" rx="1.8" />
+                  <path d="M6.5 18h6" />
+                  <path d="M9.5 14v4" />
+                  <rect x="16.5" y="10" width="5" height="9" rx="1.2" fill="var(--bg-sidebar)" />
+                </svg>
+              </button>
+            </div>
+            <div class="popover-menu account-popover" id="account-menu" role="menu" hidden>
+              <button type="button" class="menu-option account-menu-item" role="menuitem" id="open-account-modal-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.6" />
+                  <path d="M5 20a7 7 0 0 1 14 0" />
+                </svg>
+                <span>Account</span>
+              </button>
+              <button type="button" class="menu-option account-menu-item" role="menuitem" id="open-settings-modal-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+                <span>Settings</span>
+              </button>
+              <div class="account-menu-divider" role="separator"></div>
+              <button type="button" class="menu-option account-menu-item" role="menuitem" id="open-get-apps-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="14" height="10" rx="2" />
+                  <path d="M7 18h6M10 14v4" />
+                  <path d="M18.5 11.5v7m0 0l-2.5-2.5m2.5 2.5l2.5-2.5" />
+                </svg>
+                <span>Get apps</span>
+              </button>
+              <button type="button" class="menu-option account-menu-item account-menu-between" role="menuitem" id="open-github-btn">
+                <span class="account-menu-lead">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.67.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.73 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.7.12 2.5.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.42.2 2.47.1 2.73.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.26C22 6.58 17.52 2 12 2z" />
+                  </svg>
+                  <span>GitHub</span>
+                </span>
+                <span class="menu-meta">Rate us</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="sidebar-legal" aria-label="Legal links">
+            <button type="button" class="legal-link" data-info-modal="terms">Terms of Use</button>
+            <button type="button" class="legal-link" data-info-modal="privacy">Privacy Policy</button>
+            <button type="button" class="legal-link" data-info-modal="cookies">Cookies</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-canvas" id="top">
+        <div class="hero-fold">
+          <div class="bottom-grid" aria-hidden="true"></div>
+
+          <header class="topbar">
+          <div class="topbar-left">
+            <button
+              type="button"
+              class="icon-btn mobile-menu-btn"
+              id="mobile-menu-btn"
+              aria-label="Open navigation menu"
+              aria-expanded="false"
+              aria-controls="sidebar"
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="3" y1="7" x2="21" y2="7" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="17" x2="21" y2="17" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="topbar-auth" id="topbar-auth">
+            <button type="button" class="btn btn-outline btn-sm" data-open-auth="login">
+              Log in
+            </button>
+            <button type="button" class="btn btn-light btn-sm" data-open-auth="signup">
+              Sign up for free
+            </button>
+          </div>
+        </header>
+
+        <div class="announcement-wrap" id="announcement-banner" role="region" aria-label="Announcement">
+          <div class="announcement-bar">
+            <span class="announcement-text">
+              Follow us for the latest in AI news and advancements
+            </span>
+            <div class="announcement-socials">
+              <button type="button" class="social-btn" data-social="X" aria-label="Follow on X">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+              </button>
+              <button type="button" class="social-btn" data-social="LinkedIn" aria-label="Follow on LinkedIn">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <path d="M19 3A2 2 0 0 1 21 5v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                </svg>
+              </button>
+              <button type="button" class="social-btn" data-social="YouTube" aria-label="Follow on YouTube">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                  <path d="M21.58 7.19a2.5 2.5 0 0 0-1.76-1.77C18.25 5 12 5 12 5s-6.25 0-7.82.42A2.5 2.5 0 0 0 2.42 7.2 26.2 26.2 0 0 0 2 12a26.2 26.2 0 0 0 .42 4.81 2.5 2.5 0 0 0 1.76 1.77C5.75 19 12 19 12 19s6.25 0 7.82-.42a2.5 2.5 0 0 0 1.76-1.77A26.2 26.2 0 0 0 22 12a26.2 26.2 0 0 0-.42-4.81zM10 15V9l5.2 3L10 15z" />
+                </svg>
+              </button>
+            </div>
+            <button
+              type="button"
+              class="announcement-close"
+              id="announcement-close"
+              aria-label="Dismiss announcement"
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="6" y1="6" x2="18" y2="18" />
+                <line x1="18" y1="6" x2="6" y2="18" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <section class="hero" aria-labelledby="hero-heading">
+          <div class="hero-inner">
+            <div class="hero-copy">
+              <h1 class="hero-title" id="hero-heading">
+                Make <em>anything</em> happen
+              </h1>
+              <p class="hero-subtitle">
+                Build, create, and explore what's possible with the best AI models
+              </p>
+            </div>
+
+            <form class="composer" id="prompt-form" novalidate>
+              <input type="file" id="file-upload-input" multiple hidden />
+              <div class="composer-attachments" id="composer-attachments" hidden></div>
+
+              <label for="prompt-input" class="sr-only">Enter a prompt</label>
+              <textarea
+                id="prompt-input"
+                class="composer-input"
+                rows="2"
+                placeholder="Get something done..."
+                autocomplete="off"
+              ></textarea>
+
+              <div class="composer-toolbar">
+                <div class="toolbar-group toolbar-left">
+                  <div class="menu-anchor">
+                    <button
+                      type="button"
+                      class="tool-btn tool-icon-only"
+                      id="attach-btn"
+                      aria-label="Add"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      aria-controls="attach-menu"
+                      title="Add"
+                    >
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                    </button>
+
+                    <div class="popover-menu add-popover" id="attach-menu" role="menu" hidden>
+                      <button type="button" class="menu-option add-option" role="menuitem" id="menu-upload-btn">
+                        <span class="menu-option-left">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 16V4" />
+                            <polyline points="7 9 12 4 17 9" />
+                            <line x1="5" y1="20" x2="19" y2="20" />
+                          </svg>
+                          <span>Upload</span>
+                        </span>
+                        <span class="menu-meta">Ctrl+U</span>
+                      </button>
+
+                      <div class="menu-separator" role="separator"></div>
+
+                      <button
+                        type="button"
+                        class="menu-option add-option"
+                        role="menuitem"
+                        id="menu-plugins-btn"
+                        aria-expanded="false"
+                        aria-controls="plugins-submenu"
+                      >
+                        <span class="menu-option-left">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22v-5" />
+                            <path d="M9 8V2" />
+                            <path d="M15 8V2" />
+                            <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+                          </svg>
+                          <span>Plugins</span>
+                        </span>
+                        <span class="menu-option-right">
+                          <svg class="submenu-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="9 18 15 12 9 6" />
+                          </svg>
+                        </span>
+                      </button>
+
+                      <div class="plugins-submenu" id="plugins-submenu" hidden>
+                        <button type="button" class="menu-option add-suboption" role="menuitemcheckbox" aria-checked="false" data-plugin="GitHub">
+                          <span>GitHub</span>
+                          <span class="menu-check" aria-hidden="true"></span>
+                        </button>
+                        <button type="button" class="menu-option add-suboption" role="menuitemcheckbox" aria-checked="false" data-plugin="Slack">
+                          <span>Slack</span>
+                          <span class="menu-check" aria-hidden="true"></span>
+                        </button>
+                        <button type="button" class="menu-option add-suboption" role="menuitemcheckbox" aria-checked="false" data-plugin="Linear">
+                          <span>Linear</span>
+                          <span class="menu-check" aria-hidden="true"></span>
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        class="menu-option add-option"
+                        role="menuitemcheckbox"
+                        id="menu-image-btn"
+                        aria-checked="false"
+                        data-toggle-tool="Generate image"
+                      >
+                        <span class="menu-option-left">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2" />
+                            <circle cx="8.5" cy="9.5" r="1.5" />
+                            <polyline points="21 15 16 10 5 20" />
+                          </svg>
+                          <span>Generate image</span>
+                        </span>
+                        <span class="menu-check" aria-hidden="true"></span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="menu-option add-option is-checked"
+                        role="menuitemcheckbox"
+                        id="menu-web-btn"
+                        aria-checked="true"
+                        data-toggle-tool="Web search"
+                      >
+                        <span class="menu-option-left">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <line x1="3" y1="12" x2="21" y2="12" />
+                            <path d="M12 3a13 13 0 0 1 0 18" />
+                            <path d="M12 3a13 13 0 0 0 0 18" />
+                          </svg>
+                          <span>Web search</span>
+                        </span>
+                        <span class="menu-check" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="mode-segmented" role="radiogroup" aria-label="Chat mode">
+                    <button
+                      type="button"
+                      class="mode-segment is-active"
+                      role="radio"
+                      aria-checked="true"
+                      data-mode="Chat"
+                    >
+                      Chat
+                    </button>
+                    <button
+                      type="button"
+                      class="mode-segment"
+                      role="radio"
+                      aria-checked="false"
+                      data-mode="Agent"
+                    >
+                      Agent
+                    </button>
+                  </div>
+
+                  <div class="menu-anchor">
+                    <button
+                      type="button"
+                      class="tool-btn tool-icon-only"
+                      id="action-btn"
+                      aria-label="Response mode"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      aria-controls="action-menu"
+                      title="Response mode"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M13 2.5L5 14h6l-1 7.5 8-11.5h-6l1-7.5z" />
+                      </svg>
+                    </button>
+                    <div class="popover-menu" id="action-menu" role="menu" hidden>
+                      <button type="button" class="menu-option is-selected" role="menuitemradio" aria-checked="true" data-preset="Auto">
+                        <span>Auto</span>
+                        <span class="menu-check" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        </span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-preset="Deep think">
+                        <span>Deep think</span>
+                        <span class="menu-check" aria-hidden="true"></span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-preset="Quick answer">
+                        <span>Quick answer</span>
+                        <span class="menu-check" aria-hidden="true"></span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-preset="Balanced">
+                        <span>Balanced</span>
+                        <span class="menu-check" aria-hidden="true"></span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-preset="Research">
+                        <span>Research</span>
+                        <span class="menu-check" aria-hidden="true"></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="toolbar-group toolbar-right">
+                  <div class="menu-anchor">
+                    <button
+                      type="button"
+                      class="tool-btn model-summary-btn"
+                      id="model-btn"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      aria-controls="model-menu"
+                    >
+                      <span class="model-name" id="model-label">Model</span>
+                      <span class="model-effort" id="preset-label">Auto</span>
+                    </button>
+                    <div class="popover-menu popover-align-right" id="model-menu" role="menu" hidden>
+                      <button type="button" class="menu-option is-selected" role="menuitemradio" aria-checked="true" data-model="Model">
+                        <span>Auto</span>
+                        <span class="menu-meta">Best match</span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-model="Helios Pro">
+                        <span>Helios Pro</span>
+                        <span class="menu-meta">Reasoning</span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-model="Solstice 4">
+                        <span>Solstice 4</span>
+                        <span class="menu-meta">General</span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-model="Aurora Code">
+                        <span>Aurora Code</span>
+                        <span class="menu-meta">Coding</span>
+                      </button>
+                      <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-model="Meridian Fast">
+                        <span>Meridian Fast</span>
+                        <span class="menu-meta">Low latency</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="tool-btn tool-icon-only voice-btn"
+                    id="voice-type-btn"
+                    aria-label="Voice typing"
+                    aria-pressed="false"
+                    title="Voice typing"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5 10.5a7 7 0 0 0 14 0" />
+                      <line x1="12" y1="17.5" x2="12" y2="21" />
+                      <line x1="9" y1="21" x2="15" y2="21" />
+                    </svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="tool-btn tool-icon-only voice-btn"
+                    id="voice-mode-btn"
+                    aria-label="Use voice mode"
+                    title="Use voice mode"
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                      <line x1="4" y1="12" x2="4" y2="12.01" />
+                      <line x1="8" y1="8.5" x2="8" y2="15.5" />
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="16" y1="8.5" x2="16" y2="15.5" />
+                      <line x1="20" y1="12" x2="20" y2="12.01" />
+                    </svg>
+                  </button>
+
+                  <button
+                    type="submit"
+                    class="submit-btn"
+                    id="submit-btn"
+                    aria-label="Send prompt"
+                    hidden
+                    disabled
+                  >
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="12" y1="19" x2="12" y2="5" />
+                      <polyline points="6 11 12 5 18 11" />
+                    </svg>
+                  </button>
+                </div>
+
+                <!-- Inline Voice Typing Waveform Bar -->
+                <div class="voice-inline-bar" id="voice-inline-bar" hidden>
+                  <canvas
+                    class="voice-inline-wave"
+                    id="voice-inline-wave"
+                    width="320"
+                    height="28"
+                    aria-hidden="true"
+                  ></canvas>
+                  <div class="voice-inline-actions">
+                    <button
+                      type="button"
+                      class="voice-inline-stop"
+                      id="voice-inline-stop"
+                      aria-label="Stop recording"
+                      title="Stop"
+                    >
+                      <span class="voice-stop-square" aria-hidden="true"></span>
+                    </button>
+                    <button
+                      type="button"
+                      class="voice-inline-send"
+                      id="voice-inline-send"
+                      aria-label="Send transcript"
+                      title="Send"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="19" x2="12" y2="5" />
+                        <polyline points="6 11 12 5 18 11" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+
+            <div class="submission-log" id="submission-log" aria-live="polite" hidden></div>
+
+            <div class="suggestions" id="suggestions" aria-label="Suggested actions">
+              <button
+                type="button"
+                class="suggestion-row"
+                data-prompt="Make a playable browser game with keyboard controls and a high score tracker."
+              >
+                <span class="suggestion-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="7" width="20" height="11" rx="4" />
+                    <line x1="7" y1="12.5" x2="11" y2="12.5" />
+                    <line x1="9" y1="10.5" x2="9" y2="14.5" />
+                    <circle cx="15.5" cy="11.5" r="0.8" fill="currentColor" stroke="none" />
+                    <circle cx="17.5" cy="13.5" r="0.8" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+                <span class="suggestion-text">
+                  <strong class="suggestion-title">Make a game</strong>
+                  <span class="suggestion-desc">Build a playable browser game</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="suggestion-row"
+                data-prompt="Build an interactive 3D scene in the browser with lighting and orbit controls."
+              >
+                <span class="suggestion-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                    <path d="M12 12l8-4.5" />
+                    <path d="M12 12v9" />
+                    <path d="M12 12L4 7.5" />
+                  </svg>
+                </span>
+                <span class="suggestion-text">
+                  <strong class="suggestion-title">Build a 3D scene</strong>
+                  <span class="suggestion-desc">An interactive world in the browser</span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="suggestion-row"
+                data-prompt="Create a templated full-stack app with clean routing and form validation."
+              >
+                <span class="suggestion-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="4" width="16" height="16" rx="2" />
+                    <line x1="4" y1="9" x2="20" y2="9" />
+                    <line x1="9" y1="9" x2="9" y2="20" />
+                  </svg>
+                </span>
+                <span class="suggestion-text">
+                  <strong class="suggestion-title">Build a fullstack app</strong>
+                  <span class="suggestion-desc">Create a templated full-stack app</span>
+                </span>
+              </button>
+
+              <div class="extra-suggestions" id="extra-suggestions" hidden>
+                <button
+                  type="button"
+                  class="suggestion-row"
+                  data-prompt="Analyze this CSV dataset and highlight trends, outliers, and summary metrics."
+                >
+                  <span class="suggestion-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <line x1="5" y1="19" x2="19" y2="19" />
+                      <polyline points="6 15 10 11 13 13 18 7" />
+                    </svg>
+                  </span>
+                  <span class="suggestion-text">
+                    <strong class="suggestion-title">Analyze data</strong>
+                    <span class="suggestion-desc">Explore datasets and plot key findings</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="suggestion-row"
+                  data-prompt="Refactor this module to improve readability, edge-case handling, and testability."
+                >
+                  <span class="suggestion-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="16 18 22 12 16 6" />
+                      <polyline points="8 6 2 12 8 18" />
+                    </svg>
+                  </span>
+                  <span class="suggestion-text">
+                    <strong class="suggestion-title">Refactor code</strong>
+                    <span class="suggestion-desc">Improve structure and performance</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  class="suggestion-row"
+                  data-prompt="Draft clear technical documentation including setup steps and API examples."
+                >
+                  <span class="suggestion-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                    </svg>
+                  </span>
+                  <span class="suggestion-text">
+                    <strong class="suggestion-title">Write docs</strong>
+                    <span class="suggestion-desc">Draft clear guides and references</span>
+                  </span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                class="view-more-row"
+                id="view-more-btn"
+                aria-expanded="false"
+                aria-controls="extra-suggestions"
+              >
+                <span class="chevron-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </span>
+                <span id="view-more-label">View more</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+          <div class="learn-more-wrap">
+            <button type="button" class="learn-more-btn" id="learn-more-btn">
+              <span>Learn more</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <polyline points="7 14 12 19 17 14" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Capabilities Showcase Page (matching reference screenshots) -->
+        <section class="cap-section" id="capabilities-section" aria-label="ChatOps platform capabilities">
+          <div class="cap-inner">
+            <h2 class="cap-heading">The all-in-one AI platform</h2>
+
+            <div class="cap-grid-3">
+              <!-- Card 1: Build websites and apps -->
+              <article class="cap-card">
+                <div class="cap-visual cap-visual-build" aria-hidden="true">
+                  <div class="cap-mock-browser">
+                    <div class="cap-mock-dots"><span></span><span></span><span></span></div>
+                    <div class="cap-mock-bakery">
+                      <div class="cap-bakery-copy">
+                        <span class="cap-bakery-title">Fresh bread,<br />baked daily.</span>
+                        <div class="cap-bakery-btns">
+                          <span class="cap-bakery-pill-yellow">SEE MENU</span>
+                          <span class="cap-bakery-pill-outline">ORDER NOW</span>
+                        </div>
+                      </div>
+                      <div class="cap-bakery-photo"></div>
+                    </div>
+                  </div>
+                </div>
+                <h3 class="cap-card-title">Build websites and apps</h3>
+                <p class="cap-card-desc">Fully functional websites from a single prompt, no wireframes needed.</p>
+                <button type="button" class="cap-card-link" data-cap-action="build">
+                  <span>Start building</span>
+                  <span class="cap-arrow-circle" aria-hidden="true">→</span>
+                </button>
+              </article>
+
+              <!-- Card 2: Use agents to get work done -->
+              <article class="cap-card">
+                <div class="cap-visual cap-visual-agent" aria-hidden="true">
+                  <div class="cap-mock-tasks">
+                    <div class="cap-mock-label">task list</div>
+                    <div class="cap-mock-task-row"><span class="cap-chk cap-chk-green">✓</span><i></i></div>
+                    <div class="cap-mock-task-row"><span class="cap-chk cap-chk-green">✓</span><i></i></div>
+                    <div class="cap-mock-task-row"><span class="cap-chk cap-chk-amber">✓</span><i></i></div>
+                    <div class="cap-mock-task-row"><span class="cap-chk cap-chk-spin"></span><i></i></div>
+                  </div>
+                  <div class="cap-mock-timeline">
+                    <div class="cap-mock-label">timeline</div>
+                    <div class="cap-gantt-bar cap-gantt-1"></div>
+                    <div class="cap-gantt-bar cap-gantt-2"></div>
+                    <div class="cap-gantt-bar cap-gantt-3"></div>
+                  </div>
+                </div>
+                <h3 class="cap-card-title">Use agents to get work done</h3>
+                <p class="cap-card-desc">Powerful agentic capabilities to help tackle the most ambitious projects.</p>
+                <button type="button" class="cap-card-link" data-cap-action="agent">
+                  <span>Use agents</span>
+                  <span class="cap-arrow-circle" aria-hidden="true">→</span>
+                </button>
+              </article>
+
+              <!-- Card 3: Create and edit images -->
+              <article class="cap-card">
+                <div class="cap-visual cap-visual-images" aria-hidden="true">
+                  <div class="cap-polaroid cap-polaroid-left">
+                    <span class="cap-pol-tag">PORTRAIT</span>
+                    <div class="cap-pol-art-1"></div>
+                  </div>
+                  <div class="cap-polaroid cap-polaroid-right">
+                    <span class="cap-pol-tag">LANDSCAPE</span>
+                    <div class="cap-pol-art-2"></div>
+                  </div>
+                </div>
+                <h3 class="cap-card-title">Create and edit images</h3>
+                <p class="cap-card-desc">Bring your ideas to life, from simple images to interactive worlds.</p>
+                <button type="button" class="cap-card-link" data-cap-action="image">
+                  <span>Create something</span>
+                  <span class="cap-arrow-circle" aria-hidden="true">→</span>
+                </button>
+              </article>
+            </div>
+
+            <!-- Wide Feature Band: Tools & Integrations -->
+            <div class="cap-feature-band">
+              <div class="cap-feature-copy">
+                <h2 class="cap-feature-title">Bring your tools with you and let agents do the work</h2>
+                <p class="cap-feature-desc">
+                  Bring your everyday tools (like Vercel, Supabase, Linear, Google and more) right into ChatOps to get more done.
+                </p>
+                <button type="button" class="btn btn-outline cap-feature-btn" data-cap-action="plugins">
+                  Connect your apps
+                </button>
+              </div>
+              <div class="cap-feature-art cap-tools-art" aria-hidden="true">
+                <div class="cap-tool-chip">
+                  <span class="cap-chip-ico cap-ico-notion">N</span>
+                  <span>Export this summary to a new doc called, &ldquo;Q3 Planning&rdquo;</span>
+                </div>
+                <div class="cap-tool-chip">
+                  <span class="cap-chip-ico cap-ico-drive">▲</span>
+                  <span>Upload these files to a new folder called, &ldquo;Spring Campaign&rdquo;</span>
+                </div>
+                <div class="cap-tool-chip">
+                  <span class="cap-chip-ico cap-ico-gmail">M</span>
+                  <span>Find emails from my accountant titled, &ldquo;Taxes&rdquo;</span>
+                </div>
+                <div class="cap-tool-chip">
+                  <span class="cap-chip-ico cap-ico-cal">31</span>
+                  <span>Set a standup meeting every morning at 9am for the team</span>
+                </div>
+                <div class="cap-tool-chip">
+                  <span class="cap-chip-ico cap-ico-linear">●</span>
+                  <span>Please tackle this ticket: linear.app/issue/OPS-42</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Split Band: Latest Models -->
+            <div class="cap-split-band">
+              <div class="cap-models-art" aria-hidden="true">
+                <div class="cap-models-card">
+                  <div class="cap-models-search">Search models</div>
+                  <div class="cap-models-row"><span class="cap-dot-warm"></span>Helios Pro</div>
+                  <div class="cap-models-row"><span class="cap-dot-blue"></span>Solstice 4</div>
+                  <div class="cap-models-row"><span class="cap-dot-green"></span>Aurora Code</div>
+                  <div class="cap-models-row"><span class="cap-dot-violet"></span>Meridian Fast</div>
+                </div>
+              </div>
+              <div class="cap-feature-copy">
+                <h2 class="cap-feature-title">Access the latest models in one single place</h2>
+                <p class="cap-feature-desc">
+                  Compare reasoning, coding, and fast-response models seamlessly inside a single workspace without switching tabs.
+                </p>
+                <button type="button" class="btn btn-outline cap-feature-btn" data-cap-action="models">
+                  Explore models
+                </button>
+              </div>
+            </div>
+
+            <!-- More from ChatOps -->
+            <div class="cap-more-block">
+              <h2 class="cap-more-heading">More from ChatOps</h2>
+              <div class="cap-grid-3">
+                <button type="button" class="cap-more-card" data-cap-action="plugins">
+                  <div class="cap-visual cap-visual-chart" aria-hidden="true">
+                    <div class="cap-chart-box">
+                      <span class="cap-chart-label">Workspace Activity</span>
+                      <svg viewBox="0 0 220 96" class="cap-chart-svg" fill="none">
+                        <path d="M8 78 L52 56 L96 62 L140 34 L182 40 L212 18" stroke="#4ea8f5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M8 84 L52 72 L96 58 L140 52 L182 28 L212 24" stroke="#34a853" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M8 68 L52 66 L96 46 L140 48 L182 32 L212 30" stroke="#9b72f6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </div>
+                  </div>
+                  <h3 class="cap-card-title">Explore Plugins</h3>
+                  <p class="cap-card-desc">Connect Gmail, Calendar, Drive, and real-time search.</p>
+                </button>
+
+                <button type="button" class="cap-more-card" data-cap-action="api">
+                  <div class="cap-visual cap-visual-api" aria-hidden="true">
+                    <div class="cap-api-lockup">
+                      <span>ChatOps</span>
+                      <span class="cap-api-pill">← API →</span>
+                    </div>
+                  </div>
+                  <h3 class="cap-card-title">Try the ChatOps API</h3>
+                  <p class="cap-card-desc">Access leading AI models through one reliable endpoint.</p>
+                </button>
+
+                <button type="button" class="cap-more-card" data-info-modal="about">
+                  <div class="cap-visual cap-visual-about" aria-hidden="true">
+                    <div class="cap-about-frame">
+                      <img src="./assets/chatops-logo.svg" alt="" width="28" height="28" />
+                      <span>ChatOps</span>
+                    </div>
+                  </div>
+                  <h3 class="cap-card-title">About Us</h3>
+                  <p class="cap-card-desc">Learn how we&apos;re building a calmer AI workspace.</p>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Full 5-Column Site Footer -->
+        <footer class="site-footer" aria-label="ChatOps footer">
+          <div class="site-footer-inner">
+            <div class="footer-cols">
+              <div class="footer-col">
+                <h4 class="footer-col-title">USE CASES</h4>
+                <button type="button" class="footer-link" data-cap-action="top">Chat with AI</button>
+                <button type="button" class="footer-link" data-cap-action="build">Build Apps &amp; Websites</button>
+                <button type="button" class="footer-link" data-cap-action="agent">Agent Workflows</button>
+                <button type="button" class="footer-link" data-cap-action="plugins">Search the Web</button>
+                <button type="button" class="footer-link" data-cap-action="image">Generate Images</button>
+                <button type="button" class="footer-link" data-cap-action="voice">Voice Mode</button>
+                <button type="button" class="footer-link" data-cap-action="models">Choose Any Model</button>
+              </div>
+
+              <div class="footer-col">
+                <h4 class="footer-col-title">CAPABILITIES</h4>
+                <button type="button" class="footer-link" data-cap-action="agent">Background Agents</button>
+                <button type="button" class="footer-link" data-cap-action="build">Code Mode</button>
+                <button type="button" class="footer-link" data-cap-action="image">Image Generation</button>
+                <button type="button" class="footer-link" data-cap-action="voice">Voice Assistant</button>
+                <button type="button" class="footer-link" data-cap-action="plugins">App Plugins</button>
+                <button type="button" class="footer-link" data-cap-action="api">Unified API</button>
+                <button type="button" class="footer-link" data-cap-action="models">Model Routing</button>
+              </div>
+
+              <div class="footer-col">
+                <h4 class="footer-col-title">COMPANY</h4>
+                <button type="button" class="footer-link" data-info-modal="about">About Us</button>
+                <button type="button" class="footer-link" data-cap-action="api">ChatOps API</button>
+                <button type="button" class="footer-link" data-cap-action="apps">Get Apps &amp; Extension</button>
+                <button type="button" class="footer-link" data-cap-action="github">Source Code</button>
+                <button type="button" class="footer-link" data-cap-action="plugins">Integrations</button>
+                <button type="button" class="footer-link" data-support-action="help">Help Center</button>
+                <button type="button" class="footer-link" data-support-action="bugs">Report a Bug</button>
+              </div>
+
+              <div class="footer-col">
+                <h4 class="footer-col-title">LEGAL</h4>
+                <button type="button" class="footer-link" data-info-modal="terms">Terms of Use</button>
+                <button type="button" class="footer-link" data-info-modal="privacy">Privacy Policy</button>
+                <button type="button" class="footer-link" data-info-modal="cookies">Cookies</button>
+              </div>
+
+              <div class="footer-col">
+                <h4 class="footer-col-title">FOLLOW</h4>
+                <button type="button" class="footer-link" data-cap-action="github">GitHub</button>
+                <button type="button" class="footer-link" data-social="X">X</button>
+                <button type="button" class="footer-link" data-social="LinkedIn">LinkedIn</button>
+                <button type="button" class="footer-link" data-social="YouTube">YouTube</button>
+                <button type="button" class="footer-link" data-social="Discord">Discord</button>
+              </div>
+            </div>
+
+            <div class="footer-bottom">
+              <div class="footer-brand">
+                <img src="./assets/chatops-logo.svg" alt="" width="18" height="18" />
+                <span>ChatOps</span>
+              </div>
+              <span class="footer-copy">&copy; ChatOps 2026</span>
+            </div>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="auth-modal-backdrop" hidden>
+      <div
+        class="modal-dialog auth-dialog"
+        id="auth-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-dialog-title"
+      >
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="auth-close-btn"
+          aria-label="Close dialog"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <div class="auth-logo-wrap">
+          <img
+            src="./assets/chatops-logo.svg"
+            alt="ChatOps logo"
+            class="auth-logo"
+            width="42"
+            height="42"
+          />
+        </div>
+
+        <h2 class="auth-title" id="auth-dialog-title">Log In or Create Account</h2>
+
+        <button type="button" class="google-btn" id="google-auth-btn">
+          <img src="./assets/google-g.svg" alt="" width="18" height="18" />
+          <span>Continue with Google</span>
+        </button>
+
+        <div class="auth-divider" aria-hidden="true">OR</div>
+
+        <form id="auth-form" class="auth-form" novalidate>
+          <label for="auth-email-input" class="sr-only">Your email</label>
+          <input
+            type="email"
+            id="auth-email-input"
+            class="auth-input"
+            placeholder="Your email"
+            autocomplete="email"
+            required
+          />
+          <p class="auth-error" id="auth-error" role="alert" hidden></p>
+
+          <button type="submit" class="auth-submit-btn">Continue with email</button>
+
+          <label class="auth-checkbox-label">
+            <input type="checkbox" id="auth-updates-checkbox" class="auth-checkbox" />
+            <span class="checkbox-box" aria-hidden="true"></span>
+            <span>Yes, keep me posted on what's new</span>
+          </label>
+        </form>
+
+        <p class="auth-legal">
+          By signing up for this service, you agree to the
+          <button type="button" class="inline-link" data-info-modal="terms">Terms</button>
+          and have read our
+          <button type="button" class="inline-link" data-info-modal="privacy">Privacy Policy</button>.
+        </p>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="info-modal-backdrop" hidden>
+      <div
+        class="modal-dialog info-dialog"
+        id="info-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="info-dialog-title"
+      >
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="info-close-btn"
+          aria-label="Close dialog"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+        <h2 class="info-title" id="info-dialog-title">About ChatOps</h2>
+        <p class="info-body" id="info-dialog-body"></p>
+        <div class="info-actions">
+          <button type="button" class="btn btn-light btn-sm" id="info-ok-btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="voice-screen"
+      id="voice-mode-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="voice-dialog-title"
+      hidden
+    >
+      <div class="voice-screen-ambient" aria-hidden="true"></div>
+      <div class="bottom-grid voice-screen-grid" aria-hidden="true"></div>
+
+      <header class="voice-topbar">
+        <div class="voice-brand">
+          <img
+            src="./assets/chatops-logo.svg"
+            alt=""
+            class="voice-brand-logo"
+            width="18"
+            height="18"
+          />
+          <span class="voice-brand-name">ChatOps</span>
+          <span class="voice-brand-sep" aria-hidden="true"></span>
+          <span class="voice-brand-tag">Voice Mode</span>
+        </div>
+
+        <button
+          type="button"
+          class="voice-close-btn"
+          id="voice-close-btn"
+          aria-label="Close voice mode"
+          data-tooltip="Close (Esc)"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true">
+            <line x1="6.5" y1="6.5" x2="17.5" y2="17.5" />
+            <line x1="17.5" y1="6.5" x2="6.5" y2="17.5" />
+          </svg>
+        </button>
+      </header>
+
+      <main class="voice-stage" id="voice-dialog">
+        <button
+          type="button"
+          class="voice-globe-wrap"
+          id="voice-globe-trigger"
+          aria-label="Toggle voice conversation"
+        >
+          <span class="voice-globe-halo" id="voice-globe-halo" aria-hidden="true"></span>
+          <canvas
+            class="voice-globe-canvas"
+            id="voice-globe-canvas"
+            width="360"
+            height="360"
+            aria-hidden="true"
+          ></canvas>
+        </button>
+
+        <div class="voice-copy" aria-live="polite">
+          <h2 class="voice-title" id="voice-dialog-title">Ready to talk</h2>
+          <p class="voice-subtitle" id="voice-status-text">Tap the orb or microphone to begin</p>
+        </div>
+
+        <div class="voice-dock" role="toolbar" aria-label="Voice mode controls">
+          <button
+            type="button"
+            class="voice-dock-btn"
+            id="voice-mute-btn"
+            aria-label="Mute microphone"
+            aria-pressed="false"
+            data-tooltip="Mute (M)"
+          >
+            <svg class="voice-icon voice-icon-mic" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
+              <line x1="12" y1="18" x2="12" y2="21" />
+              <line x1="9" y1="21" x2="15" y2="21" />
+            </svg>
+            <svg class="voice-icon voice-icon-mic-off" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="4" x2="20" y2="20" />
+              <path d="M9 9v2a3 3 0 0 0 5.12 2.12" />
+              <path d="M15 9.34V6a3 3 0 0 0-5.94-.6" />
+              <path d="M17 16.95A7 7 0 0 1 5 11v-1m14 0v1a7 7 0 0 1-.11 1.23" />
+              <line x1="12" y1="18" x2="12" y2="21" />
+              <line x1="9" y1="21" x2="15" y2="21" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="voice-dock-btn voice-dock-primary"
+            id="voice-talk-btn"
+            aria-label="Start conversation"
+            aria-pressed="false"
+            data-tooltip="Start (Space)"
+          >
+            <svg class="voice-icon voice-icon-wave" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+              <line x1="5" y1="10" x2="5" y2="14" />
+              <line x1="9" y1="6.5" x2="9" y2="17.5" />
+              <line x1="13" y1="4.5" x2="13" y2="19.5" />
+              <line x1="17" y1="7.5" x2="17" y2="16.5" />
+              <line x1="21" y1="10.5" x2="21" y2="13.5" />
+            </svg>
+            <svg class="voice-icon voice-icon-pause" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <rect x="6.5" y="5.5" width="4" height="13" rx="1.4" />
+              <rect x="13.5" y="5.5" width="4" height="13" rx="1.4" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="voice-dock-btn"
+            id="voice-speak-btn"
+            aria-label="Speak reply"
+            aria-pressed="false"
+            data-tooltip="Speak reply"
+          >
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="voice-dock-btn voice-dock-end"
+            id="voice-end-btn"
+            aria-label="End voice mode"
+            data-tooltip="End"
+          >
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+              <line x1="22" y1="2" x2="2" y2="22" />
+            </svg>
+          </button>
+        </div>
+
+        <p class="voice-caption">CHATOPS VOICE</p>
+      </main>
+    </div>
+
+    <!-- ChatOps API View 1: Animated Nodal Wave Landing -->
+    <section class="api-screen api-landing" id="api-landing-view" aria-label="ChatOps API" hidden>
+      <canvas class="api-wave-canvas" id="api-wave-canvas" aria-hidden="true"></canvas>
+
+      <header class="api-landing-header">
+        <button type="button" class="api-brand-btn" data-api-action="back-home" aria-label="Back to ChatOps">
+          <img src="./assets/chatops-logo.svg" alt="" width="20" height="20" />
+          <span class="api-brand-name">ChatOps</span>
+          <span class="api-brand-badge">API</span>
+        </button>
+
+        <div class="menu-anchor">
+          <button
+            type="button"
+            class="api-menu-btn"
+            id="api-menu-btn"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="api-menu-popover"
+          >
+            <span>MENU</span>
+            <span class="api-menu-square" aria-hidden="true"></span>
+          </button>
+          <div class="popover-menu popover-align-right" id="api-menu-popover" role="menu" hidden>
+            <button type="button" class="menu-option" role="menuitem" data-api-action="open-keys">
+              <span>API Keys</span>
+            </button>
+            <button type="button" class="menu-option" role="menuitem" data-api-action="open-auth">
+              <span>Sign in / Create account</span>
+            </button>
+            <div class="menu-separator" role="separator"></div>
+            <button type="button" class="menu-option" role="menuitem" data-api-action="back-home">
+              <span>Back to ChatOps</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="api-landing-hero">
+        <span class="api-kicker-box">CHATOPS API</span>
+        <h1 class="api-hero-title">Any model in any harness</h1>
+        <p class="api-hero-subtitle">
+          Build with frontier models from the top AI labs in your favorite harness
+          through one reliable API, with no markup
+        </p>
+        <button type="button" class="btn btn-light api-cta-btn" id="api-get-started-btn">
+          Get started
+        </button>
+      </div>
+    </section>
+
+    <!-- ChatOps API View 2: Split-Screen Join / Create Account -->
+    <section class="api-screen api-auth-screen" id="api-auth-view" aria-label="Join the ChatOps API" hidden>
+      <div class="api-auth-left">
+        <button type="button" class="api-brand-btn api-auth-brand" data-api-action="open-landing" aria-label="Back to API overview">
+          <img src="./assets/chatops-logo.svg" alt="" width="22" height="22" />
+          <span class="api-brand-name">ChatOps</span>
+          <span class="api-brand-badge">API</span>
+        </button>
+
+        <h1 class="api-auth-heading">Join the ChatOps API</h1>
+        <p class="api-auth-subheading">The best intelligence, all in one place.</p>
+
+        <div class="api-promo-card">
+          <p class="api-promo-title">
+            Limited time: get 2x the funds on up to $250 in qualifying purchases.
+          </p>
+          <p class="api-promo-desc">
+            Create your account, connect your tools, and add funds to get started.
+          </p>
+        </div>
+
+        <h2 class="api-benefits-heading">What you get</h2>
+
+        <div class="api-benefit-item">
+          <span class="api-benefit-icon is-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+          </span>
+          <div>
+            <h3 class="api-benefit-title">Frontier models, no markups</h3>
+            <p class="api-benefit-desc">
+              One account to access frontier models from Anthropic, OpenAI, Google, and more, with no markups.
+            </p>
+            <div class="api-provider-row" aria-label="Supported model providers">
+              <span>Anthropic</span>
+              <span aria-hidden="true">·</span>
+              <span>Google</span>
+              <span aria-hidden="true">·</span>
+              <span>OpenAI</span>
+              <span aria-hidden="true">·</span>
+              <span class="api-provider-more">&amp; more</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="api-benefit-item">
+          <span class="api-benefit-icon is-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+              <polyline points="9 12 11 14 15 10" />
+            </svg>
+          </span>
+          <div>
+            <h3 class="api-benefit-title">Works in your favorite agent harness</h3>
+            <p class="api-benefit-desc">
+              Connect your coding tools in one step, or use an API key directly with any Anthropic- or OpenAI-compatible client.
+            </p>
+            <div class="api-provider-row" aria-label="Supported agent harnesses">
+              <span>Claude Code</span>
+              <span aria-hidden="true">·</span>
+              <span>Codex</span>
+              <span aria-hidden="true">·</span>
+              <span>OpenCode</span>
+              <span aria-hidden="true">·</span>
+              <span>Pi</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="api-auth-back-links">
+          <button type="button" class="api-subtle-link" data-api-action="back-home">← Back to ChatOps</button>
+        </div>
+      </div>
+
+      <div class="api-auth-right">
+        <img src="./assets/api-auth-art.svg" alt="" class="api-auth-art" aria-hidden="true" />
+        <div class="api-auth-card">
+          <h2 class="api-card-title" id="api-card-title">Create your account</h2>
+
+          <button type="button" class="api-google-btn" id="api-google-btn">
+            <img src="./assets/google-g.svg" alt="" width="16" height="16" />
+            <span>Continue with Google</span>
+          </button>
+
+          <div class="api-card-divider" aria-hidden="true">
+            <span>or</span>
+          </div>
+
+          <form id="api-signup-form" class="api-form" novalidate>
+            <div class="api-form-row" id="api-name-row">
+              <div class="api-field">
+                <label for="api-first-name">First name <span class="req-star">*</span></label>
+                <input type="text" id="api-first-name" placeholder="First name" autocomplete="given-name" />
+              </div>
+              <div class="api-field">
+                <label for="api-last-name">Last name <span class="req-star">*</span></label>
+                <input type="text" id="api-last-name" placeholder="Last name" autocomplete="family-name" />
+              </div>
+            </div>
+
+            <div class="api-field">
+              <label for="api-email">Email <span class="req-star">*</span></label>
+              <input type="email" id="api-email" placeholder="you@example.com" autocomplete="email" required />
+            </div>
+
+            <div class="api-field" id="api-role-field">
+              <span class="api-field-label">What best describes you?</span>
+              <div class="api-role-chips" role="group" aria-label="Role">
+                <button type="button" class="role-chip" data-role="Student">Student</button>
+                <button type="button" class="role-chip" data-role="Hobbyist">Hobbyist</button>
+                <button type="button" class="role-chip" data-role="Startup">Startup</button>
+                <button type="button" class="role-chip" data-role="Small business">Small business</button>
+                <button type="button" class="role-chip" data-role="Enterprise">Enterprise</button>
+                <button type="button" class="role-chip" data-role="Other">Other</button>
+              </div>
+            </div>
+
+            <div class="api-field">
+              <label for="api-password">Password</label>
+              <div class="api-password-wrap">
+                <input type="password" id="api-password" placeholder="At least 8 characters" autocomplete="new-password" />
+                <button type="button" class="password-eye-btn" id="api-password-toggle" aria-label="Show password">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="api-field" id="api-referral-field">
+              <label for="api-referral">How did you hear about us? (optional)</label>
+              <input type="text" id="api-referral" placeholder="A friend, X, your coding community..." />
+            </div>
+
+            <div class="api-checks" id="api-checks-group">
+              <label class="auth-checkbox-label">
+                <input type="checkbox" class="auth-checkbox" id="api-news-check" />
+                <span class="checkbox-box" aria-hidden="true"></span>
+                <span>Email me product news, setup tips and offers. I can unsubscribe at any time.</span>
+              </label>
+
+              <label class="auth-checkbox-label">
+                <input type="checkbox" class="auth-checkbox" id="api-terms-check" />
+                <span class="checkbox-box" aria-hidden="true"></span>
+                <span>
+                  I agree to the
+                  <button type="button" class="inline-link" data-info-modal="terms">Terms of Service</button>
+                  and
+                  <button type="button" class="inline-link" data-info-modal="privacy">Privacy Policy</button>.
+                </span>
+              </label>
+            </div>
+
+            <p class="auth-error" id="api-form-error" role="alert" hidden></p>
+
+            <button type="submit" class="btn btn-light api-submit-btn" id="api-form-submit">
+              Create account
+            </button>
+
+            <div class="api-switch-wrap">
+              <button type="button" class="inline-link" id="api-auth-switch">
+                Already have an account? Sign in
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ChatOps API View 3: API Keys Management Page -->
+    <section class="api-screen api-keys-screen" id="api-keys-view" aria-label="ChatOps API Keys" hidden>
+      <header class="api-keys-topbar">
+        <button type="button" class="api-brand-btn" data-api-action="back-home" aria-label="Back to ChatOps">
+          <img src="./assets/chatops-logo.svg" alt="" width="18" height="18" />
+          <span class="api-brand-name">ChatOps</span>
+          <span class="api-brand-badge">API</span>
+        </button>
+
+        <div class="api-keys-nav">
+          <button type="button" class="api-subtle-link" data-api-action="open-landing">Overview</button>
+          <button type="button" class="btn btn-outline btn-sm" data-api-action="back-home">Back to Chat</button>
+        </div>
+      </header>
+
+      <div class="api-keys-container">
+        <div class="api-keys-heading-row">
+          <svg class="api-key-title-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7.5" cy="12" r="3.5" />
+            <path d="M11 12h10" />
+            <path d="M18 12v3" />
+            <path d="M15 12v2" />
+          </svg>
+          <div>
+            <h1 class="api-keys-title">API Keys</h1>
+            <p class="api-keys-subtitle">
+              Create and manage your API keys. Workspace permissions apply to every key.
+            </p>
+          </div>
+        </div>
+
+        <form class="api-panel api-create-panel" id="api-create-key-form" novalidate>
+          <h2 class="api-panel-title">Create a new key</h2>
+          <label for="api-key-name-input" class="api-input-label">Name</label>
+          <input
+            type="text"
+            id="api-key-name-input"
+            class="api-key-input"
+            placeholder="My API Key"
+            autocomplete="off"
+          />
+          <div class="api-create-actions">
+            <button type="submit" class="btn btn-light btn-sm">Create</button>
+            <button type="button" class="btn btn-outline btn-sm" id="api-key-cancel-btn">Cancel</button>
+          </div>
+
+          <div class="api-new-key-banner" id="api-new-key-banner" hidden>
+            <div class="api-new-key-meta">
+              <strong>Save this key now</strong> — it will not be shown in full again.
+            </div>
+            <div class="api-code-box">
+              <code id="api-new-key-value"></code>
+              <button type="button" class="btn btn-outline btn-sm" id="api-copy-new-key-btn">Copy</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="api-panel api-list-panel">
+          <div class="api-empty-state" id="api-keys-empty">
+            <span class="api-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="7.5" cy="12" r="3.5" />
+                <path d="M11 12h10" />
+                <path d="M18 12v3" />
+              </svg>
+            </span>
+            <h3 class="api-empty-title">No API keys yet</h3>
+            <p class="api-empty-desc">
+              Create a key to connect a coding tool or call the API. You will see the full key once, so copy it then.
+            </p>
+          </div>
+
+          <div class="api-keys-list" id="api-keys-list" hidden></div>
+
+          <div class="api-setup-divider"></div>
+
+          <div class="api-setup-block">
+            <h3 class="api-setup-title">Setting up a coding tool?</h3>
+            <p class="api-setup-desc">
+              Run setup on your computer. It connects your tools and creates a key for you.
+            </p>
+            <div class="api-code-box">
+              <code id="api-setup-command">curl -fsSL https://platform.chatops.ai/setup.sh | bash</code>
+              <button type="button" class="btn btn-outline btn-sm" id="api-copy-setup-btn">Copy</button>
+            </div>
+            <p class="api-docs-note">
+              Prefer to set things up by hand?
+              <button type="button" class="inline-link" data-info-modal="about">Read the docs</button>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Account Modal -->
+    <div class="modal-backdrop" id="account-modal-backdrop" hidden>
+      <div
+        class="modal-dialog account-modal"
+        id="account-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-modal-name"
+      >
+        <button
+          type="button"
+          class="modal-close-btn"
+          id="account-modal-close-btn"
+          aria-label="Close account"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <div class="profile-summary">
+          <div class="profile-avatar-lg" id="account-modal-avatar" aria-hidden="true">U</div>
+          <div class="profile-meta">
+            <h2 class="profile-name" id="account-modal-name">User</h2>
+            <div class="profile-email-row">
+              <span class="profile-email-pill">
+                <img src="./assets/google-g.svg" alt="" width="13" height="13" id="account-modal-provider-icon" />
+                <span id="account-modal-email">user@example.com</span>
+              </span>
+              <div class="profile-more-wrap">
+                <button
+                  type="button"
+                  class="profile-more-btn"
+                  data-profile-more-toggle="account-more-menu"
+                  aria-label="More account actions"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.7" />
+                    <circle cx="12" cy="12" r="1.7" />
+                    <circle cx="19" cy="12" r="1.7" />
+                  </svg>
+                </button>
+                <div class="popover-menu profile-more-menu" id="account-more-menu" role="menu" hidden>
+                  <button type="button" class="menu-option" role="menuitem" data-profile-action="edit-name">Edit name</button>
+                  <button type="button" class="menu-option" role="menuitem" data-profile-action="copy-email">Copy email</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <label class="checkbox-row profile-updates-row">
+          <input type="checkbox" id="account-updates-checkbox" />
+          <span>Yes, keep me posted on what's new</span>
+        </label>
+
+        <button type="button" class="btn btn-light btn-block profile-signout-btn" id="account-modal-signout-btn">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Settings Modal (General / Notifications / Connectors) -->
+    <div class="modal-backdrop" id="settings-modal-backdrop" hidden>
+      <div
+        class="modal-dialog settings-modal"
+        id="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+      >
+        <div class="settings-header">
+          <h2 class="settings-title" id="settings-modal-title">Settings</h2>
+          <button
+            type="button"
+            class="settings-close-btn"
+            id="settings-close-btn"
+            aria-label="Close settings"
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <line x1="7" y1="7" x2="17" y2="17" />
+              <line x1="17" y1="7" x2="7" y2="17" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="settings-body">
+          <nav class="settings-nav" aria-label="Settings sections">
+            <button
+              type="button"
+              class="settings-nav-item is-active"
+              data-settings-tab="general"
+              aria-current="true"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+              </svg>
+              <span>General</span>
+            </button>
+            <button
+              type="button"
+              class="settings-nav-item"
+              data-settings-tab="notifications"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span>Notifications</span>
+            </button>
+            <button
+              type="button"
+              class="settings-nav-item"
+              data-settings-tab="connectors"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="6.5" height="6.5" rx="1.4" />
+                <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4" />
+                <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4" />
+                <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4" />
+              </svg>
+              <span>Connectors</span>
+            </button>
+
+            <div class="settings-nav-divider" role="separator"></div>
+
+            <button
+              type="button"
+              class="settings-nav-item settings-nav-signout"
+              id="settings-signout-btn"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span>Sign Out</span>
+            </button>
+          </nav>
+
+          <div class="settings-content">
+            <!-- General Tab -->
+            <section class="settings-panel" id="settings-panel-general" aria-label="General settings">
+              <div class="settings-panel-head">
+                <h3 class="settings-panel-title">General</h3>
+                <p class="settings-panel-subtitle">Your account, the look of ChatOps, and support.</p>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-label">ACCOUNT</div>
+                <div class="settings-card">
+                  <div class="profile-summary">
+                    <div class="profile-avatar-lg settings-avatar" id="settings-avatar" aria-hidden="true">U</div>
+                    <div class="profile-meta">
+                      <div class="profile-name settings-profile-name" id="settings-profile-name">User</div>
+                      <div class="profile-email-row">
+                        <span class="profile-email-pill">
+                          <img src="./assets/google-g.svg" alt="" width="13" height="13" id="settings-provider-icon" />
+                          <span id="settings-profile-email">user@example.com</span>
+                        </span>
+                        <div class="profile-more-wrap">
+                          <button
+                            type="button"
+                            class="profile-more-btn"
+                            data-profile-more-toggle="settings-more-menu"
+                            aria-label="More account actions"
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                          >
+                            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                              <circle cx="5" cy="12" r="1.7" />
+                              <circle cx="12" cy="12" r="1.7" />
+                              <circle cx="19" cy="12" r="1.7" />
+                            </svg>
+                          </button>
+                          <div class="popover-menu profile-more-menu" id="settings-more-menu" role="menu" hidden>
+                            <button type="button" class="menu-option" role="menuitem" data-profile-action="edit-name">Edit name</button>
+                            <button type="button" class="menu-option" role="menuitem" data-profile-action="copy-email">Copy email</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <form class="profile-edit-form" id="profile-edit-form" hidden>
+                    <input
+                      type="text"
+                      class="text-input profile-edit-input"
+                      id="profile-edit-input"
+                      placeholder="Display name"
+                      maxlength="48"
+                      aria-label="Display name"
+                    />
+                    <button type="submit" class="btn btn-light btn-sm">Save</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="profile-edit-cancel">Cancel</button>
+                  </form>
+
+                  <label class="checkbox-row settings-updates-row">
+                    <input type="checkbox" id="settings-updates-checkbox" />
+                    <span>Yes, keep me posted on what's new</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-label">THEME</div>
+                <div class="segmented-bar" role="radiogroup" aria-label="Appearance theme">
+                  <button type="button" class="segmented-option is-active" data-theme-choice="system" role="radio" aria-checked="true">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="12" rx="2" />
+                      <line x1="8" y1="20" x2="16" y2="20" />
+                      <line x1="12" y1="16" x2="12" y2="20" />
+                    </svg>
+                    <span>System</span>
+                  </button>
+                  <button type="button" class="segmented-option" data-theme-choice="light" role="radio" aria-checked="false">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                    </svg>
+                    <span>Light</span>
+                  </button>
+                  <button type="button" class="segmented-option" data-theme-choice="dark" role="radio" aria-checked="false">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+                    </svg>
+                    <span>Dark</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-label">SUPPORT</div>
+                <div class="settings-list-card">
+                  <button type="button" class="settings-list-row" data-support-action="help">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                      <path d="M9.7 9.6a2.3 2.3 0 0 1 4.5.7c0 1.4-2.2 1.8-2.2 3.1" />
+                      <line x1="12" y1="16.5" x2="12.01" y2="16.5" />
+                    </svg>
+                    <span>Help Center</span>
+                    <svg class="settings-row-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 6 15 12 9 18" />
+                    </svg>
+                  </button>
+                  <button type="button" class="settings-list-row" data-support-action="status">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="3 12 7 12 10 4 14 20 17 12 21 12" />
+                    </svg>
+                    <span>Status</span>
+                    <svg class="settings-row-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 6 15 12 9 18" />
+                    </svg>
+                  </button>
+                  <button type="button" class="settings-list-row" data-support-action="bugs">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="8" y="6" width="8" height="12" rx="4" />
+                      <path d="M9 6V4.5a3 3 0 0 1 6 0V6" />
+                      <path d="M3 10h5M16 10h5M4 15h4M16 15h4M5 6l3 2M19 6l-3 2" />
+                    </svg>
+                    <span>Report Bugs</span>
+                    <svg class="settings-row-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 6 15 12 9 18" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Notifications Tab -->
+            <section class="settings-panel" id="settings-panel-notifications" aria-label="Notification settings" hidden>
+              <div class="settings-panel-head">
+                <h3 class="settings-panel-title">Notifications</h3>
+                <p class="settings-panel-subtitle">Choose what ChatOps tells you about, and where.</p>
+              </div>
+
+              <div class="notif-card">
+                <div class="notif-row">
+                  <div class="notif-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="14" rx="2.5" />
+                      <line x1="7" y1="9" x2="17" y2="9" />
+                      <line x1="7" y1="13" x2="13" y2="13" />
+                    </svg>
+                  </div>
+                  <div class="notif-content">
+                    <div class="notif-title">Session and chat updates</div>
+                    <div class="notif-desc">Get notified when a session or chat needs your input, completes, or could not complete.</div>
+                    <div class="notif-toggle-row">
+                      <span>In-app</span>
+                      <button type="button" class="toggle-switch" role="switch" aria-checked="true" data-notif-key="sessionInApp" aria-label="Session and chat updates in-app"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="notif-row">
+                  <div class="notif-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <polyline points="3 7 12 13 21 7" />
+                    </svg>
+                  </div>
+                  <div class="notif-content">
+                    <div class="notif-title">Finished session email</div>
+                    <div class="notif-desc">An email when a session finishes while you are away</div>
+                    <div class="notif-toggle-row">
+                      <span>Email</span>
+                      <button type="button" class="toggle-switch" role="switch" aria-checked="true" data-notif-key="finishedEmail" aria-label="Finished session email"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="notif-row">
+                  <div class="notif-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <polyline points="3 7 12 13 21 7" />
+                    </svg>
+                  </div>
+                  <div class="notif-content">
+                    <div class="notif-title">Daily digest</div>
+                    <div class="notif-desc">A daily email of sessions and chats that you haven't interacted with</div>
+                    <div class="notif-toggle-row">
+                      <span>Email</span>
+                      <button type="button" class="toggle-switch" role="switch" aria-checked="true" data-notif-key="dailyDigest" aria-label="Daily digest email"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="notif-row">
+                  <div class="notif-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 11l14-5v12L3 13v-2z" />
+                      <path d="M17 9a3 3 0 0 1 0 6" />
+                      <path d="M6 13v4a2 2 0 0 0 2 2h1" />
+                    </svg>
+                  </div>
+                  <div class="notif-content">
+                    <div class="notif-title">Product news and updates</div>
+                    <div class="notif-desc">Yes, keep me posted on new features and announcements</div>
+                    <div class="notif-toggle-row">
+                      <span>In-app</span>
+                      <button type="button" class="toggle-switch" role="switch" aria-checked="true" data-notif-key="productInApp" aria-label="Product news in-app"></button>
+                    </div>
+                    <div class="notif-toggle-row">
+                      <span>Email</span>
+                      <button type="button" class="toggle-switch" role="switch" aria-checked="false" data-notif-key="productEmail" aria-label="Product news email"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Connectors Tab -->
+            <section class="settings-panel" id="settings-panel-connectors" aria-label="Connectors" hidden>
+              <div class="settings-panel-head">
+                <h3 class="settings-panel-title">Connectors</h3>
+                <p class="settings-panel-subtitle">Connect services so ChatOps can use them in Agent chats</p>
+              </div>
+
+              <div class="connectors-search-wrap">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <line x1="16" y1="16" x2="20" y2="20" />
+                </svg>
+                <input
+                  type="search"
+                  class="connectors-search-input"
+                  id="connectors-search-input"
+                  placeholder="Search connectors"
+                  aria-label="Search connectors"
+                />
+              </div>
+
+              <div class="connectors-grid" id="connectors-grid"></div>
+              <p class="connectors-empty" id="connectors-empty" hidden>No connectors match your search.</p>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dynamic Animated Plugins View -->
+    <section class="plugins-screen" id="plugins-view" aria-label="ChatOps Plugins" hidden>
+      <div class="bottom-grid plugins-grid-bg" aria-hidden="true"></div>
+      <div class="plugins-inner">
+        <header class="plugins-header">
+          <div class="plugins-head-copy">
+            <h1 class="plugins-title">Plugins</h1>
+            <p class="plugins-subtitle">Connect apps to let ChatOps read emails, check schedules &amp; search files</p>
+          </div>
+          <div class="plugins-head-actions">
+            <button type="button" class="btn btn-outline btn-sm plugins-refresh-btn" id="plugins-refresh-btn">
+              <svg class="plugins-refresh-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="plugins-back-btn">
+              <span aria-hidden="true">←</span>
+              <span>Back to Chat</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="plugins-search-wrap">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <line x1="16" y1="16" x2="20" y2="20" />
+          </svg>
+          <input
+            type="search"
+            class="plugins-search-input"
+            id="plugins-search-input"
+            placeholder="Search plugins…"
+            aria-label="Search plugins"
+          />
+        </div>
+
+        <div class="plugins-signin-banner" id="plugins-signin-banner">
+          <div class="plugins-signin-copy">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <span>Sign in to connect your apps.</span>
+          </div>
+          <button type="button" class="btn btn-light btn-sm" id="plugins-signin-btn">Sign in</button>
+        </div>
+
+        <button
+          type="button"
+          class="plugins-section-toggle"
+          id="available-plugins-toggle"
+          aria-expanded="true"
+          aria-controls="available-plugins-grid"
+        >
+          <span>Available Plugins</span>
+          <span class="plugins-section-chevron" aria-hidden="true">›</span>
+        </button>
+
+        <div class="plugins-cards-grid" id="available-plugins-grid"></div>
+        <p class="plugins-empty" id="plugins-empty" hidden>No plugins match your search.</p>
+      </div>
+    </section>
+
+    <!-- Create / Edit Project Modal (matches reference layout) -->
+    <div class="modal-backdrop" id="project-modal-backdrop" hidden>
+      <div
+        class="modal-dialog project-modal"
+        id="project-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="project-modal-title"
+      >
+        <button type="button" class="modal-close-btn" id="project-modal-close" aria-label="Close project dialog">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <h2 class="project-modal-title" id="project-modal-title">Create project</h2>
+
+        <form id="project-create-form" novalidate>
+          <label for="project-name-input" class="project-field-label">Project name</label>
+          <div class="project-input-anchor">
+            <div class="project-input-shell">
+              <button
+                type="button"
+                class="project-icon-trigger"
+                id="project-preview-badge"
+                aria-label="Choose project icon and color"
+                aria-expanded="false"
+                aria-controls="project-icon-picker"
+                title="Change icon & color"
+              ></button>
+              <input
+                type="text"
+                class="project-name-input"
+                id="project-name-input"
+                placeholder="Copenhagen Trip"
+                maxlength="40"
+                aria-label="Project name"
+              />
+            </div>
+
+            <div class="icon-picker-panel" id="project-icon-picker" hidden>
+              <div class="icon-search-wrap">
+                <input
+                  type="search"
+                  class="icon-search-input"
+                  id="project-icon-search"
+                  placeholder="Search icons"
+                  aria-label="Search icons"
+                />
+              </div>
+              <div class="color-swatch-row" id="project-color-swatches" role="radiogroup" aria-label="Project color"></div>
+              <div class="icon-grid" id="project-icon-grid" role="radiogroup" aria-label="Project icon"></div>
+              <p class="icon-empty" id="project-icon-empty" hidden>No icons found.</p>
+            </div>
+          </div>
+
+          <div class="project-info-banner">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18h6" />
+              <path d="M10 22h4" />
+              <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
+            </svg>
+            <p>Projects keep chats, files, and custom instructions in one place. Use them for ongoing work, or just to keep things tidy.</p>
+          </div>
+
+          <div class="project-modal-footer">
+            <div class="project-memory-anchor">
+              <button
+                type="button"
+                class="project-memory-btn"
+                id="project-memory-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="project-memory-menu"
+              >
+                <span id="project-memory-label">Default memory</span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <div class="popover-menu project-memory-menu" id="project-memory-menu" role="menu" hidden>
+                <button type="button" class="menu-option is-selected" role="menuitemradio" aria-checked="true" data-project-memory="Default memory">Default memory</button>
+                <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-project-memory="Project-only memory">Project-only memory</button>
+                <button type="button" class="menu-option" role="menuitemradio" aria-checked="false" data-project-memory="No memory">No memory</button>
+              </div>
+            </div>
+
+            <button type="submit" class="project-submit-btn" id="project-submit-btn" disabled>Create project</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Plugin Connect / Configure Modal -->
+    <div class="modal-backdrop" id="plugin-connect-backdrop" hidden>
+      <div
+        class="modal-dialog plugin-connect-modal"
+        id="plugin-connect-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="plugin-connect-title"
+      >
+        <button type="button" class="modal-close-btn" id="plugin-connect-close" aria-label="Close plugin dialog">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <div class="plugin-connect-head">
+          <span class="plugin-connect-icon" id="plugin-connect-icon"></span>
+          <div>
+            <h2 class="plugin-connect-title" id="plugin-connect-title">Connect Plugin</h2>
+            <p class="plugin-connect-sub" id="plugin-connect-sub"></p>
+          </div>
+        </div>
+
+        <div class="plugin-connect-body" id="plugin-connect-body"></div>
+
+        <div class="plugin-connect-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="plugin-connect-cancel">Cancel</button>
+          <button type="button" class="btn btn-outline btn-sm plugin-disconnect-btn" id="plugin-disconnect-btn" hidden>Disconnect</button>
+          <button type="button" class="btn btn-light btn-sm" id="plugin-connect-confirm">Connect</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Get Apps & Browser Extension Modal -->
+    <div class="modal-backdrop" id="get-apps-backdrop" hidden>
+      <div
+        class="modal-dialog apps-modal"
+        id="get-apps-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="get-apps-title"
+      >
+        <button type="button" class="modal-close-btn" id="get-apps-close" aria-label="Close get apps">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <h2 class="info-title" id="get-apps-title">Get ChatOps Apps</h2>
+        <p class="apps-modal-sub">Use ChatOps everywhere — install the web app, browser extension, or desktop companion.</p>
+
+        <div class="apps-list">
+          <div class="apps-item">
+            <div class="apps-item-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="13" rx="2" />
+                <line x1="8" y1="20" x2="16" y2="20" />
+                <line x1="12" y1="17" x2="12" y2="20" />
+              </svg>
+            </div>
+            <div class="apps-item-info">
+              <div class="apps-item-name">Web App (PWA)</div>
+              <div class="apps-item-desc">Install directly to your dock or home screen</div>
+            </div>
+            <button type="button" class="btn btn-light btn-sm" data-app-install="Web App">Install</button>
+          </div>
+
+          <div class="apps-item">
+            <div class="apps-item-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+              </svg>
+            </div>
+            <div class="apps-item-info">
+              <div class="apps-item-name">Browser Extension</div>
+              <div class="apps-item-desc">Quick sidebar access across Chrome, Edge &amp; Arc</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" data-app-install="Browser Extension">Add</button>
+          </div>
+
+          <div class="apps-item">
+            <div class="apps-item-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+                <line x1="11" y1="18" x2="13" y2="18" />
+              </svg>
+            </div>
+            <div class="apps-item-info">
+              <div class="apps-item-name">Mobile &amp; Desktop</div>
+              <div class="apps-item-desc">macOS, Windows, iOS &amp; Android builds</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" data-app-install="Desktop App">Soon</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GitHub / Rate Us & Source Code Modal -->
+    <div class="modal-backdrop" id="github-modal-backdrop" hidden>
+      <div
+        class="modal-dialog apps-modal"
+        id="github-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="github-modal-title"
+      >
+        <button type="button" class="modal-close-btn" id="github-modal-close" aria-label="Close GitHub dialog">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="7" y1="7" x2="17" y2="17" />
+            <line x1="17" y1="7" x2="7" y2="17" />
+          </svg>
+        </button>
+
+        <div class="plugin-connect-head">
+          <span class="apps-item-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+              <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.85.09-.67.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.73 0 0 .84-.28 2.75 1.05A9.3 9.3 0 0 1 12 6.84c.85 0 1.7.12 2.5.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.42.2 2.47.1 2.73.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.22 10.22 0 0 0 22 12.26C22 6.58 17.52 2 12 2z" />
+            </svg>
+          </span>
+          <div>
+            <h2 class="plugin-connect-title" id="github-modal-title">ChatOps on GitHub</h2>
+            <p class="plugin-connect-sub">Explore the source code or star the repo to support us.</p>
+          </div>
+        </div>
+
+        <div class="apps-list">
+          <div class="apps-item">
+            <div class="apps-item-info">
+              <div class="apps-item-name">Rate us with a star</div>
+              <div class="apps-item-desc">Help others discover the ChatOps workspace</div>
+            </div>
+            <button type="button" class="btn btn-light btn-sm" id="github-star-btn">★ Star</button>
+          </div>
+          <div class="apps-item">
+            <div class="apps-item-info">
+              <div class="apps-item-name">Source code</div>
+              <div class="apps-item-desc">github.com/chatops/workspace</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="github-copy-btn">Copy URL</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <div id="agent-modal-root"></div>
+
+    <script src="./script.js" defer></script>
+    <script type="module" src="/src/agentModalEntry.tsx"></script>
+  </body>
+</html>

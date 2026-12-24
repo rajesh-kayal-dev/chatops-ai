@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiRequest, requestError } from "../../lib/api";
 import { Overlay } from "./overlay";
-import { VoiceOrb } from "./visuals";
+import { VoiceOrb } from "./voice-orb";
 
 export function Voice({ token, close, send, stopChat, lastReply }: { token: string; close: () => void; send: (text: string, onDelta?: (text: string) => void) => Promise<string>; stopChat: () => void; lastReply: string }) {
   const [state, setState] = useState("Ready to talk"), [error, setError] = useState(""), [muted, setMuted] = useState(false), [running, setRunning] = useState(false);

@@ -15,7 +15,6 @@ input, textarea, select { border: 1px solid var(--border); border-radius: 9px; b
 .text-button { padding: 6px 4px; background: transparent; border: 0; font-size: 12px; }
 .icon-button { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; font-size: 20px; background: transparent; border: 1px solid transparent; flex-shrink: 0; }
 .visually-hidden, .hidden-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ribbon-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 0; }
 .workspace-app { height: 100dvh; overflow: hidden; }
 .workspace-main { position: relative; z-index: 1; height: 100%; transition: margin-left .25s ease; }
 .workspace-topbar { height: 70px; display: flex; align-items: center; gap: 12px; padding: 0 28px; }

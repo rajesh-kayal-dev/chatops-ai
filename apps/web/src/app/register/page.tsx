@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { apiRequest, requestError } from "../../lib/api";
-import { Ribbon } from "../../components/workspace/visuals";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -33,7 +32,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="auth-page"><Ribbon /><div className="auth-stack"><header className="auth-heading"><div className="auth-brand">CHATOPS</div><h1>Create your account</h1><p>Join the ChatOps intelligent workspace</p></header>
+    <main className="auth-page"><div className="auth-stack"><header className="auth-heading"><div className="auth-brand">CHATOPS</div><h1>Create your account</h1><p>Join the ChatOps intelligent workspace</p></header>
       <form className="auth-card" onSubmit={register}>
         <label>Full Name<input aria-label="Name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your full name" required minLength={2} maxLength={100} /></label>
         <label>Email Address<input aria-label="Email" autoComplete="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required /></label>

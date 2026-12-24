@@ -6,7 +6,7 @@ import { savedAccounts, type SavedAccount } from "../../lib/accounts";
 import type { WorkspaceState } from "./use-workspace";
 import type { Conversation } from "./types";
 
-export function Sidebar({ state: w, close, onSearch, settings, plugins, voice }: { state: WorkspaceState; close: () => void; onSearch: () => void; settings: () => void; plugins: () => void; voice: () => void }) {
+export function Sidebar({ state: w, theme, close, onSearch, settings, plugins, voice }: { state: WorkspaceState; theme: "dark" | "light" | "system"; close: () => void; onSearch: () => void; settings: () => void; plugins: () => void; voice: () => void }) {
   const [showAll, setShowAll] = useState(false);
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
   useEffect(() => { setAccounts(savedAccounts()); }, [w.account?.id]);
@@ -31,7 +31,7 @@ export function Sidebar({ state: w, close, onSearch, settings, plugins, voice }:
     <header className="sidebar-header">
       <div className="sidebar-brand">
         <Image
-          src="/ChatOps.png"
+          src={theme === "light" ? "/chatops-logo-light.svg" : "/chatops-logo.svg"}
           alt="ChatOps"
           className="logo-icon"
           width={24}
@@ -93,6 +93,6 @@ export function Sidebar({ state: w, close, onSearch, settings, plugins, voice }:
       <div className="project-heading"><span>Projects</span><button aria-label="New project" className="icon-button" onClick={createProject}>＋</button></div>
       {!w.account ? <p>Log in to use projects.</p> : w.projects.map((project) => <details key={project.id} className="project"><summary>{project.name}</summary>{w.conversations.filter((chat) => project.chat_ids.includes(chat.id)).map(row)}<button className="text-button danger" onClick={() => { if (window.confirm(`Remove project ${project.name}? Its conversations will be kept.`)) w.setProjects((items) => items.filter((p) => p.id !== project.id)); }}>Remove project</button></details>)}
     </div>
-    <details className="account-menu"><summary><div className="avatar">{w.account?.avatar_url ? <img src={w.account.avatar_url} alt="" /> : (w.account?.name ?? "Guest User").split(/\s+/).map((part) => part[0]).join("").slice(0, 2)}</div><div><strong>{w.account?.name ?? "Guest User"}</strong><small>{w.account?.email ?? "Signed out"}</small></div><span>{w.account ? "⌃" : "Log in"}</span></summary><div className="account-popover">{w.account ? <><p>{w.account.email}</p><button onClick={settings}>Account & Profile Settings</button>{w.account.role === "ADMIN" && <Link href="/admin">Admin dashboard</Link>}{accounts.filter((item) => item.user.id !== w.account!.id).map((item) => <button key={item.user.id} disabled={w.sending} onClick={() => w.switchAccount(item.token)}>Switch to {item.user.email}</button>)}<Link href="/login?add=1">Add account</Link><button onClick={w.signOut}>Sign out</button></> : <><Link href="/login">Log in</Link><Link href="/register">Sign up</Link></>}</div></details>
+    {w.account ? <details className="account-menu"><summary><div className="avatar">{w.account.avatar_url ? <img src={w.account.avatar_url} alt="" /> : w.account.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2)}</div><div><strong>{w.account.name}</strong><small>{w.account.email}</small></div><span>⌃</span></summary><div className="account-popover"><p>{w.account.email}</p><button onClick={settings}>Account & Profile Settings</button>{w.account.role === "ADMIN" && <Link href="/admin">Admin dashboard</Link>}{accounts.filter((item) => item.user.id !== w.account!.id).map((item) => <button key={item.user.id} disabled={w.sending} onClick={() => w.switchAccount(item.token)}>Switch to {item.user.email}</button>)}<Link href="/login?add=1">Add account</Link><button onClick={w.signOut}>Sign out</button></div></details> : <div className="guest-promo"><strong>Unlock more with ChatOps</strong><p>Sign up for free to access your workspace and conversations.</p><Link href="/register">Sign up for free</Link><small>Already have an account? <Link href="/login">Log in</Link></small></div>}
   </aside>
 }

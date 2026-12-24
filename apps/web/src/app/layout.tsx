@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./workspace-theme.css";
 import type { ReactNode } from "react";
 
 export const metadata = { title: "ChatOps", description: "Cloud-based agentic AI assistant" };
