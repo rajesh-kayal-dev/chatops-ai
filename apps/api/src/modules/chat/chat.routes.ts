@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { generate, ProviderError } from "@chatops/ai-core";
+import { ProviderError } from "@chatops/ai-core";
 import { env } from "../../config/env.js";
 import { pool } from "../../database/pool.js";
 import { AuthedRequest, requireAuth } from "../../middleware/auth.js";
@@ -8,6 +8,7 @@ import { HttpError } from "../../middleware/errors.js";
 import { runAgent } from "../agents/agent.service.js";
 import { findTool, tools } from "../agents/tools.js";
 import { loadSnapshot, saveRegeneration, saveTurn } from "../conversations/conversations.repository.js";
+import { fallbackConversationTitle, generateSmartConversationTitle, isPlaceholderConversationTitle, trackConversationTitleJob } from "../conversations/conversation-title.js";
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
@@ -17,6 +18,14 @@ const regenerate = z.object({ conversation_id: z.number().int().positive(), mess
 function event(res: Response, value: object | string) { if (!res.destroyed) res.write(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`); }
 function failure(error: unknown) {
   return error instanceof HttpError || error instanceof ProviderError ? error.message : "Chat could not be completed. Please try again.";
+}
+async function replaceConversationTitle(userId: number, id: number, title: string, expected: string) {
+  const result = await pool.query("UPDATE conversations SET title=$1 WHERE id=$2 AND user_id=$3 AND title=$4 RETURNING title", [title, id, userId, expected]);
+  return result.rowCount ? title : undefined;
+}
+async function readConversationTitle(userId: number, id: number) {
+  const result = await pool.query("SELECT title FROM conversations WHERE id=$1 AND user_id=$2", [id, userId]);
+  return result.rows[0]?.title as string | undefined;
 }
 
 async function handle(req: AuthedRequest, res: Response, streaming: boolean, regeneration: boolean) {
@@ -42,30 +51,64 @@ async function handle(req: AuthedRequest, res: Response, streaming: boolean, reg
     }
     const answer = await runAgent({ userId: req.user!.id, conversationId: snapshot.conversationId, message, history, mode: body.mode, webTools: body.web_tools, responseLanguage: body.response_language, signal }, streaming ? (value) => event(res, value) : undefined);
     signal.throwIfAborted();
-    const result = regeneration && "message_id" in body
-      ? await saveRegeneration(req.user!.id, snapshot, body.message_id, answer, signal)
-      : await saveTurn(req.user!.id, snapshot, message, answer, signal);
 
-    if (!regeneration && !snapshot.conversationId && result.conversation_id && env.geminiApiKey) {
-      const targetId = result.conversation_id;
-      void generate(
-        { apiKey: env.geminiApiKey, model: env.geminiModel, fallbackModel: env.geminiFallbackModel },
-        {
-          system: "Generate a concise, meaningful 2 to 5 word chat title summarizing the user's request and assistant's response. Examples: 'What is AI?' -> 'Understanding AI', 'hi' -> 'Greeting response'. Output ONLY the plain title, no quotes, no punctuation at the end.",
-          contents: [
-            { role: "user", parts: [{ text: `User: ${message.slice(0, 300)}\nAssistant: ${answer.slice(0, 400)}` }] },
-          ],
-          signal: AbortSignal.timeout(10_000),
-        }
-      )
-        .then((res) => {
-          const text = (res as { text?: string })?.text?.replace(/["'`]/g, "").replace(/[.!?,;:]+$/, "").trim().slice(0, 60);
-          if (text) {
-            void pool.query("UPDATE conversations SET title=$1 WHERE id=$2", [text, targetId]).catch(() => undefined);
-          }
-        })
-        .catch(() => undefined);
+    const shouldGenerateTitle = !regeneration && (!snapshot.conversationId || isPlaceholderConversationTitle(snapshot.title));
+    const titleQuestion = shouldGenerateTitle ? (snapshot.messages.find((item) => item.role === "user")?.content ?? message) : "";
+    const fallbackTitle = shouldGenerateTitle ? fallbackConversationTitle(titleQuestion) : undefined;
+    let settledTitle: string | undefined;
+    let titleJob: Promise<string> | undefined;
+    if (shouldGenerateTitle && fallbackTitle) {
+      if (env.geminiApiKey) {
+        const fallback = fallbackTitle;
+        titleJob = generateSmartConversationTitle(titleQuestion).then((title) => {
+          const finalTitle = title || fallback;
+          settledTitle = finalTitle;
+          return finalTitle;
+        }).catch(() => {
+          settledTitle = fallback;
+          return fallback;
+        });
+      } else {
+        settledTitle = fallbackTitle;
+      }
     }
+
+    let result: { conversation_id?: number; message_id: number; response: string; user_message_id?: number; title?: string; title_pending?: boolean };
+    if (regeneration && "message_id" in body) {
+      result = await saveRegeneration(req.user!.id, snapshot, body.message_id, answer, signal);
+    } else {
+      const saved = await saveTurn(req.user!.id, snapshot, message, answer, signal, shouldGenerateTitle && fallbackTitle
+        ? { title: fallbackTitle, replaceTitle: snapshot.conversationId ? snapshot.title : undefined }
+        : undefined);
+      const { title_applied: titleApplied, ...rest } = saved;
+      let finalTitle = saved.title;
+      let titlePending = false;
+      if (shouldGenerateTitle && fallbackTitle && titleApplied) {
+        if (settledTitle !== undefined) {
+          if (settledTitle !== finalTitle) {
+            const updated = await replaceConversationTitle(req.user!.id, saved.conversation_id, settledTitle, finalTitle);
+            finalTitle = updated ?? (await readConversationTitle(req.user!.id, saved.conversation_id)) ?? finalTitle;
+          }
+        } else if (titleJob) {
+          titlePending = true;
+          const conversationId = saved.conversation_id;
+          const userId = req.user!.id;
+          const initialTitle = finalTitle;
+          const job = titleJob
+            .then(async (generated) => {
+              if (generated && generated !== initialTitle) {
+                const updated = await replaceConversationTitle(userId, conversationId, generated, initialTitle);
+                if (updated) return updated;
+              }
+              return (await readConversationTitle(userId, conversationId)) ?? initialTitle;
+            })
+            .catch(() => initialTitle);
+          trackConversationTitleJob(conversationId, job);
+        }
+      }
+      result = { ...rest, title: finalTitle, title_pending: titlePending };
+    }
+
     if (streaming) { event(res, { type: "completed", ...result }); event(res, "[DONE]"); res.end(); }
     else res.json(result);
   } catch (error) {
