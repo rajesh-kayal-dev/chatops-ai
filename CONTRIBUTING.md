@@ -11,7 +11,7 @@ Thanks for taking the time to help improve ChatOps. Contributions of all sizes a
 
 ## Development Setup
 
-You need Node.js 20+, pnpm 10.15.1, and PostgreSQL 14+ (or Docker).
+You need Node.js 24, pnpm 10.15.1, and PostgreSQL 14+ (or Docker).
 
 ```bash
 git clone git@github.com:rajesh-kayal-dev/chatops-ai.git

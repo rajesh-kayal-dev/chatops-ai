@@ -18,9 +18,33 @@ if (!secret || secret.length < 32 || /development-only|replace-with/i.test(secre
   throw new Error("A strong APP_SECRET_KEY of at least 32 characters is required.");
 }
 
+function isLocalDatabaseHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost");
+}
+
+const databaseUrl = process.env.DATABASE_URL?.trim();
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is required. Set it to your PostgreSQL connection string.");
+}
+if (/^DATABASE_URL=/i.test(databaseUrl)) {
+  throw new Error("DATABASE_URL is malformed. Set it to a PostgreSQL connection URL, not a variable assignment.");
+}
+if (process.env.NODE_ENV === "production") {
+  let databaseHost: string;
+  try {
+    databaseHost = new URL(databaseUrl).hostname;
+  } catch {
+    throw new Error("DATABASE_URL is malformed. Set it to a valid PostgreSQL connection URL.");
+  }
+  if (isLocalDatabaseHost(databaseHost)) {
+    throw new Error("DATABASE_URL must not point to localhost in production. Use your production PostgreSQL connection string.");
+  }
+}
+
 export const env = {
   port: Number(process.env.PORT ?? 8000),
-  databaseUrl: process.env.DATABASE_URL ?? "",
+  databaseUrl,
   jwtSecret: secret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "30d",
   geminiApiKey: process.env.GEMINI_API_KEY ?? "",

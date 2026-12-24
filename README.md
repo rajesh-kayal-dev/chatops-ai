@@ -114,7 +114,7 @@ PostgreSQL 14+ (migrations in apps/api/src/database/migrations)
 
 ### Prerequisites
 
-- Node.js 20 or newer
+- Node.js 24 (`nvm use` reads `.nvmrc`)
 - pnpm 10.15.1 (`corepack enable`)
 - PostgreSQL 14 or newer, or Docker for the bundled PostgreSQL service
 - A Gemini API key for chat, titles, voice, and embeddings
