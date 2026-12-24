@@ -166,6 +166,34 @@ export function Workspace() {
     return () => media.removeEventListener("change", apply);
   }, [theme]);
 
+  // Dynamic browser tab title based on active view, modal, or conversation
+  useEffect(() => {
+    const activeChatTitle = w.active
+      ? w.conversations.find((item) => item.id === w.active)?.title?.trim()
+      : "";
+
+    let pageTitle = "ChatOps";
+    if (voice) {
+      pageTitle = "Voice Mode";
+    } else if (settings) {
+      pageTitle = "Settings";
+    } else if (accountModalOpen) {
+      pageTitle = "Account";
+    } else if (view === "plugins") {
+      pageTitle = "Plugins";
+    } else if (view === "api") {
+      pageTitle = "API";
+    } else if (view === "inbox") {
+      pageTitle = "Inbox";
+    } else if (activeChatTitle) {
+      pageTitle = activeChatTitle;
+    } else if (w.messages.length > 0) {
+      pageTitle = "New Chat";
+    }
+
+    document.title = pageTitle;
+  }, [accountModalOpen, settings, view, voice, w.active, w.conversations, w.messages.length]);
+
   // Listen for chatops:open-agent-modal & chatops:agent-modal-result
   useEffect(() => {
     const onOpenAgent = () => setAgentModalOpen(true);
