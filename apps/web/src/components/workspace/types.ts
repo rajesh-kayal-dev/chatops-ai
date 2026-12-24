@@ -4,5 +4,5 @@ export interface Message { id: number; role: "user" | "assistant"; content: stri
 export type ProjectMemory = "default" | "isolated" | "shared";
 export interface Project { id: string; name: string; chat_ids: number[]; iconId?: string; color?: string; memory?: ProjectMemory; }
 export interface Action { name: string; description: string; args: Record<string, unknown>; }
-export interface StreamEvent { type?: string; delta?: string; error?: string; name?: string; result?: Record<string, unknown>; conversation_id?: number; message_id?: number; user_message_id?: number; response?: string; }
+export interface StreamEvent { type?: string; delta?: string; error?: string; name?: string; result?: Record<string, unknown>; conversation_id?: number; message_id?: number; user_message_id?: number; response?: string; title?: string; title_pending?: boolean; }
 export type Mode = "DeepThink" | "Quick Answer" | "Balanced";

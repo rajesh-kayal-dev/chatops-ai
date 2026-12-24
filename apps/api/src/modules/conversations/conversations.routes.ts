@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../../database/pool.js";
 import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
-import { generateConversationTitle } from "./conversations.repository.js";
+import { waitForConversationTitleJob } from "./conversation-title.js";
 
 export const conversationsRouter = Router();
 conversationsRouter.use(requireAuth);
@@ -25,16 +25,19 @@ conversationsRouter.post("/", async (req: AuthedRequest, res, next) => {
 conversationsRouter.get("/", async (req: AuthedRequest, res, next) => {
   try {
     const result = await pool.query("SELECT * FROM conversations WHERE user_id=$1 ORDER BY updated_at DESC", [req.user!.id]);
-    const rows = result.rows.map((row) => {
-      const current = String(row.title ?? "").trim();
-      if (/^(hi|hii+|hello|hey|heyy+|yo|sup|hola|namaste|bye|thanks|thank you)$/i.test(current)) {
-        const smart = generateConversationTitle(current);
-        void pool.query("UPDATE conversations SET title=$1 WHERE id=$2", [smart, row.id]).catch(() => undefined);
-        return { ...row, title: smart };
-      }
-      return row;
-    });
-    res.json(rows);
+    res.json(result.rows);
+  } catch (error) { next(error); }
+});
+
+conversationsRouter.get("/:id/title", async (req: AuthedRequest, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const owned = await pool.query("SELECT id FROM conversations WHERE id=$1 AND user_id=$2", [id, req.user!.id]);
+    if (!owned.rowCount) return res.status(404).json({ detail: "Conversation not found" });
+    await waitForConversationTitleJob(id);
+    const current = await pool.query("SELECT title FROM conversations WHERE id=$1 AND user_id=$2", [id, req.user!.id]);
+    if (!current.rowCount) return res.status(404).json({ detail: "Conversation not found" });
+    res.json({ id, title: current.rows[0].title });
   } catch (error) { next(error); }
 });
 

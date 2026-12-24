@@ -7,6 +7,11 @@ import type { Account, Action, Conversation, Message, Mode, Project } from "./ty
 
 const json = (body: object): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const defaultProjects: Project[] = [{ id: "chatops", name: "ChatOps", chat_ids: [] }, { id: "personal", name: "Personal Workspace", chat_ids: [] }];
+function fallbackConversationTitle(question: string) {
+  const cleaned = question.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "New Chat";
+  return cleaned.length <= 30 ? cleaned : `${cleaned.slice(0, 29).trimEnd()}…`;
+}
 
 export function useWorkspace() {
   const [token, setToken] = useState("");
@@ -41,6 +46,24 @@ export function useWorkspace() {
   async function refresh(signal?: AbortSignal) {
     const items = await apiRequest<Conversation[]>("/api/conversations", token, { signal });
     if (!signal?.aborted) setConversations(items);
+  }
+  function applyConversationTitle(id: number, title: string) {
+    setConversations((current) => {
+      const index = current.findIndex((item) => item.id === id);
+      if (index === -1) return [{ id, title, updated_at: new Date().toISOString() }, ...current];
+      if (current[index].title === title) return current;
+      return current.map((item) => item.id === id ? { ...item, title } : item);
+    });
+  }
+  async function syncConversationTitle(id: number, activeToken: string) {
+    try {
+      const result = await apiRequest<{ id: number; title?: string }>(`/api/conversations/${id}/title`, activeToken);
+      if (!result?.title) return;
+      let currentToken = "";
+      try { currentToken = localStorage.getItem("chatops_token") ?? ""; } catch { /* ignore */ }
+      if (currentToken !== activeToken) return;
+      applyConversationTitle(id, result.title);
+    } catch { /* Keep the visible fallback title. */ }
   }
   useEffect(() => {
     setToken(localStorage.getItem("chatops_token") ?? ""); setLoading(false);
@@ -125,6 +148,8 @@ export function useWorkspace() {
     setDraft("");
     let answer = "";
     let completed = false;
+    let pendingTitleId: number | undefined;
+    let optimisticChat: Conversation | undefined;
     try {
       let responseLanguage: string | undefined;
       try {
@@ -147,13 +172,32 @@ export function useWorkspace() {
         }
         if (event.type === "completed" && event.conversation_id && event.message_id) {
           completed = true; answer = event.response ?? answer;
-          setActive(event.conversation_id);
+          const completedId = event.conversation_id;
+          setActive(completedId);
           const savedBase = regenerate ? base : [...previous, { id: event.user_message_id ?? -1, role: "user" as const, content: question }];
           setMessages([...savedBase, { id: event.message_id, role: "assistant", content: answer }]);
+          const shownTitle = event.title || (regenerate ? undefined : fallbackConversationTitle(question));
+          if (shownTitle) {
+            applyConversationTitle(completedId, shownTitle);
+            optimisticChat = { id: completedId, title: shownTitle };
+            if (!regenerate && event.title_pending) pendingTitleId = completedId;
+          }
         }
       });
       try { await refresh(controller.signal); }
       catch { if (!controller.signal.aborted) setNotice("Your reply was saved, but history could not be refreshed. Reload to try again."); }
+      if (optimisticChat) {
+        const savedChat = optimisticChat;
+        setConversations((current) => {
+          const existing = current.find((item) => item.id === savedChat.id);
+          if (!existing) return [savedChat, ...current];
+          if (/^(new chat|untitled|new conversation)?$/i.test(existing.title?.trim() ?? "")) {
+            return current.map((item) => item.id === savedChat.id ? { ...item, title: savedChat.title } : item);
+          }
+          return current;
+        });
+      }
+      if (pendingTitleId) void syncConversationTitle(pendingTitleId, token);
       return answer;
     } catch (error) {
       if (controller.signal.reason === "workspace-reset") return "";
