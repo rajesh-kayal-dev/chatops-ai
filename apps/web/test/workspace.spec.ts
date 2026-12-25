@@ -56,7 +56,7 @@ test("public workspace matches the reference navigation with separate auth route
 
 test("saved conversations load and new chat clears their messages", async ({ page }) => {
   await session(page);
-  await page.route("**/api/conversations/10", (route) => route.fulfill({ json: { ...conversations[0], messages: [{ id: 1, role: "user", content: "Saved question" }, { id: 2, role: "assistant", content: "Saved answer" }] } }));
+  await page.route("**/api/chats/10", (route) => route.fulfill({ json: { ...conversations[0], messages: [{ id: 1, role: "user", content: "Saved question" }, { id: 2, role: "assistant", content: "Saved answer" }] } }));
   await page.getByRole("button", { name: "First conversation", exact: true }).click();
   await expect(page.getByText("Saved answer", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New chat" }).click();
@@ -65,7 +65,7 @@ test("saved conversations load and new chat clears their messages", async ({ pag
 
 test("global search filters conversations and opens the selected chat", async ({ page }) => {
   await session(page);
-  await page.route("**/api/conversations/20", (route) => route.fulfill({ json: { ...conversations[1], messages: [{ id: 2, role: "assistant", content: "Second answer" }] } }));
+  await page.route("**/api/chats/20", (route) => route.fulfill({ json: { ...conversations[1], messages: [{ id: 2, role: "assistant", content: "Second answer" }] } }));
   await page.getByRole("button", { name: "Search chats" }).click();
   const search = page.getByRole("textbox", { name: "Search chats" });
   await expect(search).toBeFocused();
@@ -84,9 +84,9 @@ test("global search filters conversations and opens the selected chat", async ({
 test("stale history responses cannot replace a newer selection", async ({ page }) => {
   await session(page);
   let release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/conversations/10", async (route) => { await pending; await route.fulfill({ json: { messages: [{ id: 1, role: "assistant", content: "Stale answer" }] } }); });
-  await page.route("**/api/conversations/20", (route) => route.fulfill({ json: { messages: [{ id: 2, role: "assistant", content: "Current answer" }] } }));
-  const requested = page.waitForRequest("**/api/conversations/10");
+  await page.route("**/api/chats/10", async (route) => { await pending; await route.fulfill({ json: { messages: [{ id: 1, role: "assistant", content: "Stale answer" }] } }); });
+  await page.route("**/api/chats/20", (route) => route.fulfill({ json: { messages: [{ id: 2, role: "assistant", content: "Current answer" }] } }));
+  const requested = page.waitForRequest("**/api/chats/10");
   await page.getByRole("button", { name: "First conversation", exact: true }).click(); await requested;
   await page.getByRole("button", { name: "Second conversation", exact: true }).click();
   await expect(page.getByText("Current answer", { exact: true })).toBeVisible(); release();
@@ -115,11 +115,11 @@ test("streaming guards duplicate submissions, preserves follow-up context and re
   await expect(page.locator(".markdown strong")).toHaveCount(2);
 });
 
-test("network errors preserve the draft and never invent an assistant response", async ({ page }) => {
+test("network errors stay below the original prompt", async ({ page }) => {
   await session(page); await page.route("**/api/chat/stream", (route) => route.abort("failed"));
   await message(page).fill("Keep my question"); await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.locator(".workspace-notice")).toContainText("Unable to reach ChatOps");
-  await expect(message(page)).toHaveValue("Keep my question"); await expect(page.locator("article.assistant")).toHaveCount(0);
+  await expect(page.locator("article.user")).toHaveText("Keep my question");
+  await expect(page.locator("article.assistant.is-error")).toContainText("Chat could not be completed");
 });
 
 test("sign-out cancels a pending reply and clears private workspace state", async ({ page }) => {
@@ -134,7 +134,7 @@ test("sign-out cancels a pending reply and clears private workspace state", asyn
 });
 
 test("expired sessions clear saved history", async ({ page }) => {
-  await session(page); await page.route("**/api/conversations/10", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
+  await session(page); await page.route("**/api/chats/10", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
   await page.getByRole("button", { name: "First conversation", exact: true }).click();
   await expect(page.getByText("Unlock more with ChatOps", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "First conversation", exact: true })).toHaveCount(0);

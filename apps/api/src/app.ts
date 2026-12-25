@@ -31,6 +31,7 @@ app.get("/", (_req, res) => res.json({ name: "ChatOps", message: "Welcome to Cha
 app.get("/api/health", (_req, res) => res.json({ status: "healthy", service: "ChatOps API" }));
 app.use("/api/auth", authRouter);
 app.use("/api/conversations", conversationsRouter);
+app.use("/api/chats", conversationsRouter);
 app.use("/api/chat", chatRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/integrations", integrationsRouter);

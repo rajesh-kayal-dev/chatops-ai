@@ -10,7 +10,7 @@ Return only the title text.`;
 const TITLE_TIMEOUT_MS = 10_000;
 const MAX_TITLE_LENGTH = 80;
 const MAX_TITLE_WORDS = 4;
-const MAX_FALLBACK_LENGTH = 30;
+const MAX_FALLBACK_LENGTH = 40;
 
 export function isPlaceholderConversationTitle(title: string | null | undefined): boolean {
   const value = String(title ?? "").trim().toLowerCase();
@@ -18,10 +18,10 @@ export function isPlaceholderConversationTitle(title: string | null | undefined)
 }
 
 export function fallbackConversationTitle(question: string): string {
-  const cleaned = question.replace(/\s+/g, " ").trim();
+  const cleaned = question.trim();
   if (!cleaned) return "New Chat";
-  if (cleaned.length <= MAX_FALLBACK_LENGTH) return cleaned;
-  return `${cleaned.slice(0, MAX_FALLBACK_LENGTH - 1).trimEnd()}…`;
+  const title = cleaned.slice(0, MAX_FALLBACK_LENGTH).trimEnd();
+  return /^(chat|new chat|untitled|new conversation)$/i.test(title) ? `${title} message` : title;
 }
 
 export function sanitizeGeneratedTitle(raw: string): string {

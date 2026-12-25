@@ -3,8 +3,9 @@ import { EventEmitter } from "node:events";
 import { env } from "../../config/env.js";
 import { pool } from "../../database/pool.js";
 import { HttpError } from "../../middleware/errors.js";
-import { saveTurn, type ConversationSnapshot } from "../conversations/conversations.repository.js";
+import { replaceImageError, saveTurn, type ConversationSnapshot, type SaveTurnOptions } from "../conversations/conversations.repository.js";
 import { imageProviderPrompt } from "./images.prompt.js";
+import { imageFailure, type ImageFailure } from "./images.errors.js";
 
 export type ImageModelMode = "auto" | "gemini" | "cloudflare";
 export type ImageProviderName = "gemini" | "cloudflare";
@@ -37,6 +38,20 @@ export interface ImageProvider {
   generate(prompt: string): Promise<GeneratedImageResult>;
 }
 
+function logImageError(context: string, error: unknown): void {
+  let detail = error instanceof Error ? error.message : String(error);
+  for (const secret of [env.geminiApiKey, env.cloudflareApiToken, env.cloudinaryKey, env.cloudinarySecret]) {
+    if (secret) detail = detail.split(secret).join("[redacted]");
+  }
+  detail = detail.replace(/https?:\/\/[^\s]+/gi, "[url]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  console.error(`[images] ${context}: ${detail.slice(0, 600)}`);
+}
+
+async function providerError(response: Response, provider: string): Promise<HttpError> {
+  const detail = await response.text().catch(() => "");
+  return new HttpError(response.status, `${provider} HTTP ${response.status}: ${detail.slice(0, 600)}`);
+}
+
 const geminiProvider: ImageProvider = {
   name: "gemini",
   get model() {
@@ -64,10 +79,7 @@ const geminiProvider: ImageProvider = {
     });
 
     if (!response.ok) {
-      throw new HttpError(
-        response.status,
-        `Gemini image request failed (HTTP ${response.status}).`
-      );
+      throw await providerError(response, "Gemini");
     }
 
     const data = (await response.json()) as {
@@ -128,10 +140,7 @@ const cloudflareProvider: ImageProvider = {
     });
 
     if (!response.ok) {
-      throw new HttpError(
-        response.status,
-        `Cloudflare image request failed (HTTP ${response.status}).`
-      );
+      throw await providerError(response, "Cloudflare");
     }
 
     const contentType = response.headers.get("content-type") ?? "";
@@ -226,7 +235,7 @@ export interface ImageJobEvent {
   progress?: number;
   stage?: string;
   image?: ImageRecord;
-  error?: string;
+  error?: ImageFailure;
   conversationId?: number;
   userMessageId?: number;
   messageId?: number;
@@ -270,20 +279,26 @@ function emitJobEvent(job: ImageJob, event: ImageJobEvent) {
   job.emitter.emit("event", event);
 }
 
-async function generateWithFallback(
+export async function generateWithFallback(
   mode: ImageModelMode,
   prompt: string
 ): Promise<GeneratedImageResult> {
-  if (mode === "gemini") return geminiProvider.generate(prompt);
-  if (mode === "cloudflare") return cloudflareProvider.generate(prompt);
-
-  try {
-    return await geminiProvider.generate(prompt);
-  } catch (err) {
-    const status = err instanceof HttpError ? err.status : undefined;
-    const reason = status === 429 ? "rate limited (429)" : err instanceof Error ? err.message : "unknown error";
-    console.warn(`[images] Gemini primary failed (${reason}); falling back to Cloudflare.`);
-    return cloudflareProvider.generate(prompt);
+  async function attempt(provider: ImageProvider) {
+    try {
+      const result = await provider.generate(prompt);
+      if (!result.buffer.length) throw new HttpError(502, "Empty image data.");
+      return result;
+    } catch (error) { logImageError(provider.name, error); throw error; }
+  }
+  if (mode === "gemini") return attempt(geminiProvider);
+  if (mode === "cloudflare") return attempt(cloudflareProvider);
+  try { return await attempt(geminiProvider); }
+  catch (primaryError) {
+    try { return await attempt(cloudflareProvider); }
+    catch (fallbackError) {
+      if (primaryError instanceof HttpError && primaryError.status === 429) throw primaryError;
+      throw fallbackError;
+    }
   }
 }
 
@@ -291,7 +306,8 @@ export function startImageGenerationJob(
   userId: number,
   prompt: string,
   mode: ImageModelMode,
-  snapshot: ConversationSnapshot
+  snapshot: ConversationSnapshot,
+  retryMessageId?: number
 ): ImageJob {
   cleanupExpiredJobs();
   const id = randomUUID();
@@ -306,6 +322,10 @@ export function startImageGenerationJob(
     createdAt: Date.now(),
   };
   jobs.set(id, job);
+
+  const saveResult = (content: string, options: SaveTurnOptions) => retryMessageId
+    ? replaceImageError(userId, snapshot, retryMessageId, content, options)
+    : saveTurn(userId, snapshot, prompt, content, undefined, options);
 
   void (async () => {
     let progress = 12;
@@ -356,7 +376,7 @@ export function startImageGenerationJob(
       );
 
       const row = saved.rows[0];
-      const turn = await saveTurn(userId, snapshot, prompt, "Image generated", undefined, { imageId: id });
+      const turn = await saveResult("Image generated", { imageId: id });
       emitJobEvent(job, {
         type: "done",
         progress: 100,
@@ -379,9 +399,14 @@ export function startImageGenerationJob(
       });
     } catch (err) {
       clearInterval(timer);
-      const message =
-        err instanceof HttpError ? err.message : "Image generation failed.";
-      emitJobEvent(job, { type: "error", error: message });
+      const failure = imageFailure(err);
+      if (!(err instanceof HttpError && err.status === 429)) logImageError("job failed", err);
+      try {
+        const turn = await saveResult(failure.message, { kind: "error", metadata: { imageError: { ...failure, prompt, model: mode } } });
+        emitJobEvent(job, { type: "error", error: failure, conversationId: turn.conversation_id, messageId: turn.message_id, title: turn.title });
+      } catch {
+        emitJobEvent(job, { type: "error", error: failure });
+      }
     }
   })();
 

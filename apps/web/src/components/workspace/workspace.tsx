@@ -9,6 +9,7 @@ import { GlobalSearch } from "./global-search";
 import { Plugins } from "./plugins";
 import { ApiView } from "./api-view";
 import { InboxView } from "./inbox-view";
+import { LibraryView } from "./library-view";
 import { AuthModal } from "./auth-modal";
 import { Settings } from "./settings";
 import { VoiceMode } from "./voice-mode";
@@ -57,10 +58,10 @@ const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
   },
 };
 
-export function Workspace() {
+export function Workspace({ initialView = "chat" }: { initialView?: "chat" | "library" }) {
   const w = useWorkspace();
   const [sidebar, setSidebar] = useState(false);
-  const [view, setView] = useState<"chat" | "api" | "plugins" | "inbox">("chat");
+  const [view, setView] = useState<"chat" | "api" | "plugins" | "inbox" | "library">(initialView);
   const [settings, setSettings] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
@@ -332,7 +333,10 @@ export function Workspace() {
         onExpand={() => setSidebar(true)}
         close={() => setSidebar(false)}
         onSearch={() => setSearchOpen(true)}
-        onNewChat={() => setView("chat")}
+        onNewChat={() => {
+          if (window.location.pathname === "/library") window.history.replaceState(window.history.state, "", "/");
+          setView("chat");
+        }}
         onApi={() => setView("api")}
         onPlugins={() => setView("plugins")}
         onInbox={() => setView("inbox")}
@@ -414,7 +418,9 @@ export function Workspace() {
           )}
         </header>
 
-        {view === "api" ? (
+        {view === "library" ? (
+          <LibraryView token={w.token} authenticated={Boolean(w.account)} loading={w.loading} onOpen={setPreviewImage} onSignIn={() => setAuthModalMode("login")} />
+        ) : view === "api" ? (
           <ApiView
             token={w.token}
             resolvedTheme={resolvedTheme}
@@ -553,8 +559,6 @@ export function Workspace() {
                       }} />
                     ) : message.imageProgress !== undefined ? (
                       <ImageLoader key={message.id} progress={message.imageProgress} prompt={w.messages[index - 1]?.content ?? ""} />
-                    ) : message.imageError ? (
-                      <p key={message.id} role="alert" className="workspace-notice">{message.imageError}</p>
                     ) : (
                       <Message
                         key={message.id}
@@ -563,6 +567,10 @@ export function Workspace() {
                         last={index === w.messages.length - 1}
                         pending={w.sending}
                         regenerate={() => void w.send("", undefined, true)}
+                        onImageRetry={(model) => {
+                          const failure = message.metadata?.imageError;
+                          if (failure) void w.sendImage(failure.prompt, model, message.id);
+                        }}
                       />
                     ))}
                     {w.toolStatus && (

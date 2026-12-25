@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 test("image prompts stay ordered and restore with their images", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: { id: 1, name: "Test User", email: "test@example.invalid", role: "USER" } }));
-  await page.route("**/api/conversations", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: current ? [{ id: 30, title: "hi" }] : [] }));
   const prompts = ["hi", "tiger and santa close", "dog and cat fight"];
   const saved: { id: number; role: string; content: string; image?: object }[] = [];
   let release: (() => void) | undefined;
@@ -13,7 +12,7 @@ test("image prompts stay ordered and restore with their images", async ({ page }
     const body = route.request().postDataJSON() as { prompt: string; conversation_id?: number };
     expect(body.prompt).toBe(prompts[current]);
     if (current) expect(body.conversation_id).toBe(30);
-    await route.fulfill({ json: { jobId: String(current) } });
+    await route.fulfill({ json: { jobId: String(current), conversationId: 30, title: "hi" } });
   });
   await page.route("**/api/images/jobs/*/events", async (route) => {
     const index = current;
@@ -26,7 +25,12 @@ test("image prompts stay ordered and restore with their images", async ({ page }
       { type: "done", image, conversationId: 30, title: "Images" },
     ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") });
   });
-  await page.route("**/api/conversations/30", (route) => route.fulfill({ json: { id: 30, title: "Images", messages: saved } }));
+  let detailLoads = 0;
+  await page.route("**/api/chats/30", (route) => {
+    detailLoads++;
+    return route.fulfill({ json: { id: 30, title: "hi", messages: saved, documents: [] } });
+  });
+  await page.route("**/api/images", (route) => route.fulfill({ json: saved.flatMap((message) => message.image ? [message.image] : []).reverse() }));
   await page.goto("/");
   const input = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(input).toBeEnabled();
@@ -47,4 +51,11 @@ test("image prompts stay ordered and restore with their images", async ({ page }
   await page.reload();
   await expect(page.locator(".chat-stream > article.user")).toHaveText(prompts);
   await expect(page.locator(".img-gen-thumb-wrap")).toHaveCount(3);
+  expect(detailLoads).toBe(1);
+  await expect(page.getByRole("button", { name: "hi", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Library" }).click();
+  await expect(page.locator(".image-library-item")).toHaveCount(3);
+  await expect(page.locator(".image-library-item").first()).toContainText("dog and cat fight");
+  await page.locator(".image-library-item").first().click();
+  await expect(page.getByRole("complementary", { name: "Image viewer" })).toBeVisible();
 });

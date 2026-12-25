@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, apiRequest, requestError } from "../../lib/api";
 import { readChatStream } from "../../lib/stream";
 import { rememberAccount } from "../../lib/accounts";
-import type { Account, Action, Conversation, GeneratedImageItem, Message, Mode, Project } from "./types";
+import type { Account, Action, Conversation, GeneratedImageItem, ImageFailureInfo, Message, Mode, Project } from "./types";
 import type { ImageModelChoice } from "./image-generation";
 
 const json = (body: object): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const IMAGE_UNAVAILABLE_MESSAGE = "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.";
+const IMAGE_QUOTA_MESSAGE = "Abhi image ki request limit poori ho gayi hai. Thodi der baad dobara try karein ya dusra model chunein.";
 const defaultProjects: Project[] = [{ id: "chatops", name: "ChatOps", chat_ids: [] }, { id: "personal", name: "Personal Workspace", chat_ids: [] }];
 function fallbackConversationTitle(question: string) {
   const cleaned = question.replace(/\s+/g, " ").trim();
@@ -130,16 +132,15 @@ export function useWorkspace() {
   function newChat() { if (busy.current) return; reset(); setChatUrl(); setLoading(false); setNotice(""); }
   async function open(id: number) {
     if (busy.current) return;
-    setChatUrl(id);
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
-    setLoading(true); setActive(id); setMessages([]); setActions([]); setDocuments([]); setNotice("");
+    setLoading(true); setNotice("");
     try {
-      const detail = await apiRequest<Conversation & { messages: Message[] }>(`/api/conversations/${id}`, token, { signal: controller.signal });
+      const detail = await apiRequest<Conversation & { messages: Message[]; documents: { filename: string; chunks: number }[] }>(`/api/chats/${id}`, token, { signal: controller.signal });
       if (controller.signal.aborted) return;
+      setChatUrl(id); setActive(id); setActions([]);
       setMessages(detail.messages);
-      const files = await apiRequest<{ filename: string; chunks: number }[]>(`/api/rag/documents?conversation_id=${id}`, token, { signal: controller.signal });
-      if (!controller.signal.aborted) setDocuments(files);
+      setDocuments(detail.documents ?? []);
     } catch (error) { if (!controller.signal.aborted) report(error); }
     finally { if (!controller.signal.aborted) setLoading(false); }
   }
@@ -152,23 +153,28 @@ export function useWorkspace() {
     if (Number.isSafeInteger(id) && id > 0) void open(id);
   }, [account, open]);
 
-  async function sendImage(prompt: string, model: ImageModelChoice): Promise<string> {
+  async function sendImage(prompt: string, model: ImageModelChoice, retryId?: number): Promise<string> {
     if (!prompt.trim() || busy.current || loading) return "";
     if (!account || !token) { setNotice("Sign in to generate images."); return ""; }
     busy.current = true; setSending(true); setNotice(""); setDraft("");
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     const userId = temporaryId.current--;
-    const loaderId = temporaryId.current--;
-    setMessages((current) => [...current,
+    const loaderId = retryId ?? temporaryId.current--;
+    setMessages((current) => retryId !== undefined ? current.map((item) => item.id === retryId
+      ? { ...item, kind: undefined, content: "", metadata: null, imageProgress: 0 } : item) : [...current,
       { id: userId, role: "user", content: prompt },
       { id: loaderId, role: "assistant", content: "", imageProgress: 0 },
     ]);
     let completed = false;
     try {
-      const job = await apiRequest<{ jobId: string }>("/api/images/generate", token, {
-        ...json({ prompt, model, conversation_id: active }), signal: controller.signal,
+      const job = await apiRequest<{ jobId: string; conversationId: number; title: string }>("/api/images/generate", token, {
+        ...json({ prompt, model, conversation_id: active, retry_message_id: retryId && retryId > 0 ? retryId : undefined }), signal: controller.signal,
       });
+      if (job.conversationId) {
+        setActive(job.conversationId); setChatUrl(job.conversationId);
+        applyConversationTitle(job.conversationId, job.title);
+      }
       const response = await apiFetch(`/api/images/jobs/${encodeURIComponent(job.jobId)}/events`, token, { signal: controller.signal });
       if (!response.body) throw new Error("Could not connect to image progress stream.");
       const reader = response.body.getReader();
@@ -183,8 +189,8 @@ export function useWorkspace() {
           const data = chunk.split("\n").find((line) => line.startsWith("data: "));
           if (!data) continue;
           const event = JSON.parse(data.slice(6)) as {
-            type: string; progress?: number; image?: GeneratedImageItem; error?: string;
-            conversationId?: number; title?: string;
+            type: string; progress?: number; image?: GeneratedImageItem; error?: Omit<ImageFailureInfo, "prompt" | "model">;
+            conversationId?: number; title?: string; messageId?: number;
           };
           if (event.type === "progress" && typeof event.progress === "number") {
             const progress = Math.max(0, Math.min(100, event.progress));
@@ -194,20 +200,26 @@ export function useWorkspace() {
             completed = true;
             const image = event.image;
             setMessages((current) => current.map((message) => message.id === loaderId
-              ? { ...message, imageProgress: undefined, image } : message));
+              ? { ...message, id: event.messageId ?? message.id, imageProgress: undefined, kind: "image", metadata: null, image } : message));
             setActive(event.conversationId);
             setChatUrl(event.conversationId);
             if (event.title) applyConversationTitle(event.conversationId, event.title);
-          } else if (event.type === "error") throw new Error(event.error ?? "Image generation failed.");
+          } else if (event.type === "error") {
+            completed = true;
+            const failure = event.error ?? { code: "IMAGE_UNAVAILABLE" as const, message: IMAGE_UNAVAILABLE_MESSAGE, retryable: true };
+            setMessages((current) => current.map((message) => message.id === loaderId
+              ? { ...message, id: event.messageId ?? message.id, imageProgress: undefined, kind: "error", content: failure.message, metadata: { imageError: { ...failure, prompt, model } } } : message));
+          }
         }
       }
       if (!completed) throw new Error("Image generation stream ended before completion.");
       try { await refresh(controller.signal); } catch { /* The image is already saved. */ }
     } catch (error) {
       if (controller.signal.reason !== "workspace-reset" && !completed) {
-        const message = error instanceof Error ? error.message : "Image generation failed.";
+        const quota = error instanceof ApiError && error.status === 429;
+        const failure: ImageFailureInfo = { code: quota ? "QUOTA_LIMIT" : "IMAGE_UNAVAILABLE", message: quota ? IMAGE_QUOTA_MESSAGE : IMAGE_UNAVAILABLE_MESSAGE, retryable: true, prompt, model };
         setMessages((current) => current.map((item) => item.id === loaderId
-          ? { ...item, imageProgress: undefined, imageError: message } : item));
+          ? { ...item, imageProgress: undefined, kind: "error", content: failure.message, metadata: { imageError: failure } } : item));
       }
     } finally { busy.current = false; setSending(false); }
     return "";
@@ -242,6 +254,10 @@ export function useWorkspace() {
       const response = await apiFetch(`/api/chat/${regenerate ? "regenerate/stream" : "stream"}`, token, { ...json(payload), signal: controller.signal });
       await readChatStream(response, (event) => {
         if (controller.signal.aborted) return;
+        if (event.type === "conversation" && event.conversation_id && event.title) {
+          setActive(event.conversation_id); setChatUrl(event.conversation_id);
+          applyConversationTitle(event.conversation_id, event.title);
+        }
         if (event.delta) {
           answer += event.delta; onDelta?.(event.delta);
           setMessages((current) => current.map((message) => message.id === replyId ? { ...message, content: answer } : message));
@@ -258,8 +274,7 @@ export function useWorkspace() {
           setActive(completedId);
           setChatUrl(completedId);
           setMessages((current) => current.map((message) => message.id === replyId
-            ? { ...message, id: event.message_id!, content: answer }
-            : message.id === userId && event.user_message_id ? { ...message, id: event.user_message_id } : message));
+            ? { ...message, id: event.message_id!, content: answer, kind: event.kind ?? "text" } : message));
           const shownTitle = event.title || (regenerate ? undefined : fallbackConversationTitle(question));
           if (shownTitle) {
             applyConversationTitle(completedId, shownTitle);
@@ -285,10 +300,14 @@ export function useWorkspace() {
       return answer;
     } catch (error) {
       if (controller.signal.reason === "workspace-reset") return "";
-      if (!completed) { setMessages(previous); if (!regenerate) setDraft(question); }
+      if (!completed) {
+        if (regenerate) setMessages((current) => current.map((item) => item.id === replyId ? previous.at(-1) ?? item : item));
+        else setMessages((current) => current.map((item) => item.id === replyId
+          ? { ...item, kind: "error", content: "Chat could not be completed. Please try again." } : item));
+      }
       if (controller.signal.aborted) setNotice("Generation stopped. Check history before retrying.");
       else if (error instanceof ApiError) report(error);
-      else setNotice(error instanceof Error && !(error instanceof TypeError) ? error.message : requestError(error));
+      else if (regenerate) setNotice(requestError(error));
       return "";
     } finally { busy.current = false; setSending(false); setToolStatus(""); }
   }

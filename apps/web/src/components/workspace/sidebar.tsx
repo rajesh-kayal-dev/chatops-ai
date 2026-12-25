@@ -15,6 +15,7 @@ import {
   ExternalLink,
   FolderInput,
   LayoutGrid,
+  Library,
   LogOut,
   MessageSquarePlus,
   Pencil,
@@ -37,7 +38,7 @@ import type { Conversation, Project } from "./types";
 interface SidebarProps {
   state: WorkspaceState;
   resolvedTheme: "dark" | "light";
-  activeView: "chat" | "api" | "plugins" | "inbox";
+  activeView: "chat" | "api" | "plugins" | "inbox" | "library";
   isOpen: boolean;
   onExpand: () => void;
   close: () => void;
@@ -462,6 +463,10 @@ export function Sidebar({
           <LayoutGrid size={17} aria-hidden="true" />
           <span>Plugins</span>
         </button>
+        <Link href="/library" aria-label="Library" className={`nav-item${activeView === "library" ? " is-active" : ""}`}>
+          <Library size={17} aria-hidden="true" />
+          <span>Library</span>
+        </Link>
         {w.account && (
           <button
             id="nav-inbox"

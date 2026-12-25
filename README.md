@@ -287,3 +287,7 @@ This project is licensed under the MIT License. See [LICENSE](LICENSE).
 Image generation keeps the original prompt and generated image together in the conversation history. The progress card uses server-sent events and the completed card supports downloading with a prompt-based filename and sharing the image link.
 
 The image service adds a default photographic style only when the prompt has no recognized style. The original prompt remains unchanged in the conversation and image records. Apply database migration `010_message_image.sql` with `pnpm --filter @chatops/api db:migrate` before using image chat on an existing database.
+
+The same migration command also applies `011_message_types.sql`, which records message types and repairs placeholder titles from existing first prompts. The Library at `/library` displays the signed-in user's generated images.
+
+Migrations `012_message_errors.sql` and `013_message_metadata.sql` add persisted error messages and retry information. Image errors can be retried in place or switched to Cloudflare. Auto mode tries Gemini first and falls back to Cloudflare when generation fails.

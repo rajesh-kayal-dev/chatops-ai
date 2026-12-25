@@ -2228,6 +2228,14 @@ a { color: inherit; }
   cursor: pointer;
 }
 .img-gen-icon-pill:hover { background: #47474d; }
+.image-library { padding: 24px; overflow: auto; flex: 1; }
+.image-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.image-library-item { display: grid; gap: 8px; text-align: left; padding: 10px; border: 1px solid var(--border-default); border-radius: 14px; background: var(--bg-modal); color: var(--text-primary); cursor: pointer; }
+.image-library-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 9px; }
+.image-library-item time { color: var(--text-secondary); font-size: 12px; }
+.image-error-actions { display: flex; gap: 8px; margin-top: 8px; }
+.image-error-actions button { border: 1px solid var(--border-default); border-radius: 999px; padding: 5px 12px; background: var(--bg-modal); color: var(--text-primary); cursor: pointer; }
+.image-error-actions button:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .img-gen-spinner { animation: none; }
   .img-gen-progress-fill { transition: none; }

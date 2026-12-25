@@ -25,12 +25,14 @@ export function Message({
   last,
   regenerate,
   pending,
+  onImageRetry,
 }: {
   message: ChatMessage;
   token: string;
   last: boolean;
   regenerate: () => void;
   pending: boolean;
+  onImageRetry?: (model: "auto" | "gemini" | "cloudflare") => void;
 }) {
   const [status, setStatus] = useState("");
   const [copied, setCopied] = useState(false);
@@ -158,7 +160,8 @@ export function Message({
 
   return (
     <article
-      className={`chat-message ${message.role}${isStreaming ? " is-streaming" : ""}`}
+      className={`chat-message ${message.role}${isStreaming ? " is-streaming" : ""}${message.kind === "error" ? " is-error" : ""}`}
+      role={message.kind === "error" ? "alert" : undefined}
     >
       <div className="markdown">
         {!message.content && isStreaming ? (
@@ -184,7 +187,14 @@ export function Message({
         )}
       </div>
 
-      {message.content && message.role === "assistant" && (
+      {message.kind === "error" && message.metadata?.imageError?.retryable && onImageRetry && (
+        <div className="image-error-actions">
+          <button type="button" disabled={pending} onClick={() => onImageRetry(message.metadata!.imageError!.model)}>Retry</button>
+          <button type="button" disabled={pending} onClick={() => onImageRetry("cloudflare")}>Use Cloudflare</button>
+        </div>
+      )}
+
+      {message.content && message.role === "assistant" && message.kind !== "error" && (
         <div className="message-icon-actions" aria-label="Message actions">
           <button
             type="button"
