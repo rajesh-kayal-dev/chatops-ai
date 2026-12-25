@@ -89,10 +89,14 @@ export function Workspace() {
   const toastTimerRef = useRef<number | null>(null);
 
   const handleSend = useCallback(
-    async (text?: string, files?: File[], regenerate?: boolean) => {
+    async (
+      text?: string,
+      onToken?: (chunk: string) => void,
+      regenerate?: boolean
+    ) => {
       const prompt = (text ?? w.draft).trim();
       if (!generateImage || regenerate || !prompt) {
-        await w.send(text, files, regenerate);
+        await w.send(text, onToken, regenerate);
         return;
       }
       if (!w.token) {
