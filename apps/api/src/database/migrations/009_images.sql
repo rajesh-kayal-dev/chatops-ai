@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS images (
+  id UUID PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  prompt TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  url TEXT NOT NULL,
+  width INTEGER NOT NULL DEFAULT 1024,
+  height INTEGER NOT NULL DEFAULT 1024,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_images_user_created ON images (user_id, created_at DESC);
