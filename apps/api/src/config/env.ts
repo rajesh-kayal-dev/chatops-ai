@@ -42,8 +42,14 @@ if (process.env.NODE_ENV === "production") {
   }
 }
 
+const port = Number(process.env.PORT ?? 8000);
+const googleLoginRedirectUri =
+  process.env.GOOGLE_LOGIN_REDIRECT_URI ??
+  process.env.GOOGLE_AUTH_REDIRECT_URI ??
+  `http://localhost:${port}/api/auth/google/callback`;
+
 export const env = {
-  port: Number(process.env.PORT ?? 8000),
+  port,
   databaseUrl,
   jwtSecret: secret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "30d",
@@ -57,7 +63,8 @@ export const env = {
   googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
   googleRedirectUri: process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:8000/api/integrations/google/callback",
-  googleAuthRedirectUri: process.env.GOOGLE_AUTH_REDIRECT_URI ?? `http://localhost:${Number(process.env.PORT ?? 8000)}/api/auth/google/callback`,
+  googleLoginRedirectUri,
+  googleAuthRedirectUri: googleLoginRedirectUri,
   oauthEncryptionKey: process.env.OAUTH_ENCRYPTION_KEY ?? "",
   cloudinaryCloud: process.env.CLOUDINARY_CLOUD_NAME ?? "",
   cloudinaryKey: process.env.CLOUDINARY_API_KEY ?? "",
