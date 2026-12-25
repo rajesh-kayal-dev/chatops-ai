@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -10,8 +10,15 @@ import {
   Share2,
   X,
 } from "lucide-react";
+import { useClickOutside } from "../../lib/use-click-outside";
 
 export type ImageModelChoice = "auto" | "gemini" | "cloudflare";
+
+export interface ImageModelsConfig {
+  auto: string;
+  gemini: string;
+  cloudflare: string;
+}
 
 export interface GeneratedImageItem {
   id: string;
@@ -38,12 +45,13 @@ export function ImageDotGrid({
 
   return (
     <div className="img-gen-progress-card" role="status" aria-live="polite">
-      <div className="img-gen-progress-label">{label}</div>
+      <div className="img-gen-progress-head">
+        <span className="img-gen-progress-label">{label}</span>
+        <span className="img-gen-progress-pill">{clamped}%</span>
+      </div>
       <div
         className="img-gen-dot-grid"
-        style={{
-          gridTemplateColumns: `repeat(${cols}, 1fr)`,
-        }}
+        style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
         aria-hidden="true"
       >
         {Array.from({ length: cols * rows }).map((_, i) => {
@@ -58,7 +66,18 @@ export function ImageDotGrid({
           );
         })}
       </div>
-      <span className="img-gen-progress-pill">{clamped}%</span>
+      <div
+        className="img-gen-progress-bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={clamped}
+      >
+        <div
+          className="img-gen-progress-fill"
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
     </div>
   );
 }
@@ -73,7 +92,7 @@ export function ImageThumbnailCard({
   onShare: (image: GeneratedImageItem) => void;
 }) {
   return (
-    <div className="img-gen-thumb-wrap">
+    <figure className="img-gen-thumb-wrap">
       <button
         type="button"
         className="img-gen-thumb-btn"
@@ -82,23 +101,25 @@ export function ImageThumbnailCard({
       >
         <img src={image.url} alt={image.prompt} className="img-gen-thumb-img" />
       </button>
-      <div className="img-gen-thumb-overlay">
-        <span className="img-gen-thumb-meta">
-          {image.provider} · {image.model}
-        </span>
-        <button
-          type="button"
-          className="img-gen-icon-pill"
-          aria-label="Share image"
-          onClick={(e) => {
-            e.stopPropagation();
-            onShare(image);
-          }}
-        >
-          <Share2 size={14} aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+      <figcaption className="img-gen-thumb-info">
+        <p className="img-gen-thumb-caption" title={image.prompt}>
+          {image.prompt}
+        </p>
+        <div className="img-gen-thumb-footer">
+          <span className="img-gen-thumb-meta">
+            {image.provider} · {image.model}
+          </span>
+          <button
+            type="button"
+            className="img-gen-icon-pill"
+            aria-label="Share image"
+            onClick={() => onShare(image)}
+          >
+            <Share2 size={14} aria-hidden="true" />
+          </button>
+        </div>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -118,10 +139,14 @@ export function ImagePreviewPanel({
   const [zoomOpen, setZoomOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const closeZoom = useCallback(() => setZoomOpen(false), []);
+
+  useClickOutside(zoomRef, zoomOpen, closeZoom);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !zoomOpen) onClose();
     };
     const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
     window.addEventListener("keydown", onKey);
@@ -130,7 +155,7 @@ export function ImagePreviewPanel({
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("fullscreenchange", onFs);
     };
-  }, [onClose]);
+  }, [onClose, zoomOpen]);
 
   async function handleDownload() {
     try {
@@ -198,7 +223,7 @@ export function ImagePreviewPanel({
         </div>
 
         <div className="img-preview-controls">
-          <div className="img-zoom-wrap">
+          <div className="img-zoom-wrap" ref={zoomRef}>
             <button
               type="button"
               className="img-preview-btn"

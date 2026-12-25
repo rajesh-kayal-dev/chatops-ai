@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentMode } from "../agent-modal";
 import type { CustomModelRecord } from "./add-model-modal";
+import type { ImageModelChoice, ImageModelsConfig } from "./image-generation";
+import { useClickOutside } from "../../lib/use-click-outside";
 import type { Mode } from "./types";
 
 export type PresetOption = "Auto" | "Deep think" | "Quick answer" | "Balanced" | "Research";
@@ -72,6 +74,9 @@ export interface PromptComposerProps {
   setWebTools: (value: boolean) => void;
   generateImage: boolean;
   setGenerateImage: (value: boolean) => void;
+  imageModelChoice: ImageModelChoice;
+  setImageModelChoice: (choice: ImageModelChoice) => void;
+  imageModels: ImageModelsConfig | null;
   documents: { filename: string; chunks: number }[];
   onUpload: (file: File) => Promise<void>;
   onClearDocument: (filename: string) => Promise<void>;
@@ -96,6 +101,9 @@ export function PromptComposer({
   setWebTools,
   generateImage,
   setGenerateImage,
+  imageModelChoice,
+  setImageModelChoice,
+  imageModels,
   documents,
   onUpload,
   onClearDocument,
@@ -157,33 +165,55 @@ export function PromptComposer({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [draft]);
 
-  // Close menus on outside click or Escape, and Ctrl+U upload shortcut
+  const closeMenu = useCallback(() => {
+    setOpenMenu(null);
+    setPluginsSubmenuOpen(false);
+  }, []);
+
+  const handleEscapeMenu = useCallback(() => {
+    const prev = openMenu;
+    setOpenMenu(null);
+    setPluginsSubmenuOpen(false);
+    if (prev === "attach") attachBtnRef.current?.focus();
+    else if (prev === "action") actionBtnRef.current?.focus();
+    else if (prev === "model") modelBtnRef.current?.focus();
+  }, [openMenu]);
+
+  // Close menus on outside click or Escape via shared hook
+  useClickOutside(rootRef, openMenu !== null, closeMenu, handleEscapeMenu);
+
+  // Ctrl+U upload shortcut
   useEffect(() => {
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
-      }
-    };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && openMenu) {
-        e.stopPropagation();
-        const prev = openMenu;
-        setOpenMenu(null);
-        if (prev === "attach") attachBtnRef.current?.focus();
-        else if (prev === "action") actionBtnRef.current?.focus();
-        else if (prev === "model") modelBtnRef.current?.focus();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "u") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "u") {
         e.preventDefault();
         uploadRef.current?.click();
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [openMenu]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Reset selected model to Auto when switching between chat and image modes
+  useEffect(() => {
+    if (generateImage) {
+      if (isListening) stopInlineVoiceTyping(false);
+      if (openMenu === "action") setOpenMenu(null);
+      if (!["auto", "gemini", "cloudflare"].includes(imageModelChoice)) {
+        setImageModelChoice("auto");
+      }
+    } else {
+      const validChatModel =
+        selectedModel === "Model" ||
+        MODEL_OPTIONS.some((m) => m.name === selectedModel) ||
+        customModels.some((cm) => cm.display_name === selectedModel);
+      if (!validChatModel) {
+        setSelectedModel("Model");
+        setPreset("Auto");
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generateImage]);
 
   function releaseInlineAudio() {
     if (fallbackTimerRef.current !== null) {
@@ -401,7 +431,30 @@ export function PromptComposer({
   }, [isListening, setDraft]);
 
   const hasContent = draft.trim().length > 0 || documents.length > 0;
-  const showEffortBadge = selectedModel === "Model";
+  const showEffortBadge = generateImage ? imageModelChoice === "auto" : selectedModel === "Model";
+  const imageModelLabel =
+    imageModelChoice === "auto"
+      ? "Model"
+      : imageModelChoice === "gemini"
+        ? "Gemini"
+        : "Cloudflare";
+  const imageModelOptions: { id: ImageModelChoice; label: string; meta: string }[] = [
+    {
+      id: "auto",
+      label: "Auto",
+      meta: imageModels?.auto || "Gemini → Cloudflare",
+    },
+    {
+      id: "gemini",
+      label: "Gemini",
+      meta: imageModels?.gemini || "GEMINI_IMAGE_MODEL",
+    },
+    {
+      id: "cloudflare",
+      label: "Cloudflare",
+      meta: imageModels?.cloudflare || "CLOUDFLARE_IMAGE_MODEL",
+    },
+  ];
 
   return (
     <form
@@ -426,8 +479,26 @@ export function PromptComposer({
         }}
       />
 
-      {documents.length > 0 && (
+      {(documents.length > 0 || generateImage) && (
         <div className="composer-attachments">
+          {generateImage && (
+            <span className="attachment-chip image-mode-chip" id="image-mode-chip">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="8.5" cy="9.5" r="1.5" />
+                <polyline points="21 15 16 10 5 20" />
+              </svg>
+              <span>Generate image</span>
+              <button
+                type="button"
+                disabled={sending}
+                aria-label="Turn off image mode"
+                onClick={() => setGenerateImage(false)}
+              >
+                ×
+              </button>
+            </span>
+          )}
           {documents.map((file) => (
             <span key={file.filename} className="attachment-chip">
               <span>{file.filename}</span>
@@ -447,7 +518,11 @@ export function PromptComposer({
       <textarea
         ref={textareaRef}
         aria-label="Message"
-        placeholder="Get something done..."
+        placeholder={
+          generateImage
+            ? "Describe the image you want to create"
+            : "Get something done..."
+        }
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         rows={2}
@@ -664,6 +739,7 @@ export function PromptComposer({
           </div>
 
           {/* 3. Thunder (⚡) Response Mode */}
+          {!generateImage && (
           <div className="menu-anchor">
             <button
               ref={actionBtnRef}
@@ -717,6 +793,7 @@ export function PromptComposer({
               })}
             </div>
           </div>
+          )}
         </div>
 
         <div className="toolbar-right">
@@ -751,14 +828,14 @@ export function PromptComposer({
               }}
             >
               <span className="model-name" id="model-label">
-                {selectedModel}
+                {generateImage ? imageModelLabel : selectedModel}
               </span>
               <span
                 className="model-effort"
                 id="preset-label"
                 hidden={!showEffortBadge}
               >
-                {preset}
+                {generateImage ? "Auto" : preset}
               </span>
             </button>
 
@@ -782,87 +859,118 @@ export function PromptComposer({
               }
             >
               <div className="model-popover-scroll">
-                {MODEL_OPTIONS.map((m) => {
-                  const selected = selectedModel === m.name;
-                  return (
-                    <button
-                      key={m.name}
-                      type="button"
-                      className={`menu-option${selected ? " is-selected" : ""}${m.paid ? " is-paid" : ""}`}
-                      role="menuitemradio"
-                      aria-checked={selected}
-                      data-model={m.name}
-                      onClick={() => {
-                        if (m.paid) {
+                {generateImage ? (
+                  imageModelOptions.map((im) => {
+                    const selected = imageModelChoice === im.id;
+                    return (
+                      <button
+                        key={im.id}
+                        type="button"
+                        className={`menu-option${selected ? " is-selected" : ""}`}
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        data-image-model={im.id}
+                        onClick={() => {
+                          setImageModelChoice(im.id);
                           setOpenMenu(null);
-                          onToast(`${m.name} requires a Pro plan — upgrade to unlock`);
-                          return;
-                        }
-                        setSelectedModel(m.name);
-                        setOpenMenu(null);
-                        modelBtnRef.current?.focus();
-                      }}
-                    >
-                      <span className="model-option-name">
-                        <span>{m.name}</span>
-                        {m.paid && <span className="model-pro-badge">Pro</span>}
-                      </span>
-                      <span className="menu-meta">{m.meta}</span>
-                    </button>
-                  );
-                })}
-
-                {customModels.length > 0 && (
+                          modelBtnRef.current?.focus();
+                        }}
+                      >
+                        <span className="model-option-name">
+                          <span>{im.label}</span>
+                        </span>
+                        <span className="menu-meta">{im.meta}</span>
+                      </button>
+                    );
+                  })
+                ) : (
                   <>
-                    <div className="menu-separator" role="separator" />
-                    {customModels.map((cm) => {
-                      const selected = selectedModel === cm.display_name;
+                    {MODEL_OPTIONS.map((m) => {
+                      const selected = selectedModel === m.name;
                       return (
                         <button
-                          key={cm.id}
+                          key={m.name}
                           type="button"
-                          className={`menu-option${selected ? " is-selected" : ""}`}
+                          className={`menu-option${selected ? " is-selected" : ""}${m.paid ? " is-paid" : ""}`}
                           role="menuitemradio"
                           aria-checked={selected}
+                          data-model={m.name}
                           onClick={() => {
-                            setSelectedModel(cm.display_name);
+                            if (m.paid) {
+                              setOpenMenu(null);
+                              onToast(`${m.name} requires a Pro plan — upgrade to unlock`);
+                              return;
+                            }
+                            setSelectedModel(m.name);
                             setOpenMenu(null);
                             modelBtnRef.current?.focus();
                           }}
                         >
                           <span className="model-option-name">
-                            <span>{cm.display_name}</span>
-                            <span className="model-byok-badge">BYOK</span>
+                            <span>{m.name}</span>
+                            {m.paid && <span className="model-pro-badge">Pro</span>}
                           </span>
-                          <span className="menu-meta">{cm.provider}</span>
+                          <span className="menu-meta">{m.meta}</span>
                         </button>
                       );
                     })}
+
+                    {customModels.length > 0 && (
+                      <>
+                        <div className="menu-separator" role="separator" />
+                        {customModels.map((cm) => {
+                          const selected = selectedModel === cm.display_name;
+                          return (
+                            <button
+                              key={cm.id}
+                              type="button"
+                              className={`menu-option${selected ? " is-selected" : ""}`}
+                              role="menuitemradio"
+                              aria-checked={selected}
+                              onClick={() => {
+                                setSelectedModel(cm.display_name);
+                                setOpenMenu(null);
+                                modelBtnRef.current?.focus();
+                              }}
+                            >
+                              <span className="model-option-name">
+                                <span>{cm.display_name}</span>
+                                <span className="model-byok-badge">BYOK</span>
+                              </span>
+                              <span className="menu-meta">{cm.provider}</span>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
                   </>
                 )}
               </div>
 
-              <div className="model-popover-footer">
-                <div className="menu-separator" role="separator" />
-                <button
-                  type="button"
-                  className="menu-option add-model-trigger"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onOpenAddModel?.();
-                  }}
-                >
-                  <span className="model-option-name">
-                    <span>+ Add Model</span>
-                  </span>
-                  <span className="menu-meta">API Key</span>
-                </button>
-              </div>
+              {!generateImage && (
+                <div className="model-popover-footer">
+                  <div className="menu-separator" role="separator" />
+                  <button
+                    type="button"
+                    className="menu-option add-model-trigger"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onOpenAddModel?.();
+                    }}
+                  >
+                    <span className="model-option-name">
+                      <span>+ Add Model</span>
+                    </span>
+                    <span className="menu-meta">API Key</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
           {/* 5. Inline Voice Typing Mic Button */}
+          {!generateImage && (
           <button
             type="button"
             className={`tool-btn tool-icon-only voice-btn${isListening ? " is-listening" : ""}`}
@@ -883,8 +991,10 @@ export function PromptComposer({
               <line x1="9" y1="21" x2="15" y2="21" />
             </svg>
           </button>
+          )}
 
           {/* 6. Full-screen Voice Mode Waveform Button */}
+          {!generateImage && (
           <button
             type="button"
             className="tool-btn tool-icon-only voice-btn"
@@ -905,6 +1015,7 @@ export function PromptComposer({
               <line x1="20" y1="12" x2="20" y2="12.01" />
             </svg>
           </button>
+          )}
 
           {/* 7. Send / Stop Button */}
           {sending ? (

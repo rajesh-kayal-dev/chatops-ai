@@ -15,6 +15,12 @@ function databaseFailureReason(error: unknown): string {
 }
 
 async function start(): Promise<void> {
+  if (!env.cloudinaryCloud || /[A-Z\s]/.test(env.cloudinaryCloud)) {
+    console.warn(
+      "CLOUDINARY_CLOUD_NAME looks wrong. Use the lowercase cloud name from the Cloudinary dashboard."
+    );
+  }
+
   if (!env.databaseUrl) {
     console.error("PostgreSQL connection failed: DATABASE_URL is not configured");
     await pool.end();

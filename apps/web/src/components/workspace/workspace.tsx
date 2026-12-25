@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import Image from "next/image";
 import { AgentModal, type AgentMode } from "../agent-modal";
 import { useWorkspace } from "./use-workspace";
@@ -22,7 +23,13 @@ import {
 } from "./capabilities-footer";
 import { Overlay } from "./overlay";
 import { apiRequest, requestError } from "../../lib/api";
-import { exchangeGoogleCode } from "../../lib/auth";
+import { chatIdFromHref, pushBrowserUrl, replaceBrowserUrl } from "../../lib/app-url";
+import {
+  clearIntendedPage,
+  exchangeGoogleCode,
+  readIntendedPage,
+  takeLoginNotice,
+} from "../../lib/auth";
 import { ActionCard, Message } from "./message";
 import type { Project } from "./types";
 import { Announcement } from "./announcement";
@@ -36,7 +43,10 @@ import {
   ImageThumbnailCard,
   type GeneratedImageItem,
   type ImageModelChoice,
+  type ImageModelsConfig,
 } from "./image-generation";
+
+const SETTINGS_RETURN_KEY = "chatops_settings_return";
 
 const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
   about: {
@@ -58,12 +68,16 @@ const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
 };
 
 export function Workspace() {
+  const router = useRouter();
+  const pathname = usePathname();
   const w = useWorkspace();
   const [sidebar, setSidebar] = useState(false);
   const [view, setView] = useState<"chat" | "api" | "plugins" | "inbox">("chat");
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(() => pathname === "/settings");
   const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(
+    () => (pathname === "/login" ? "login" : null)
+  );
   const [getAppsOpen, setGetAppsOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -73,8 +87,10 @@ export function Workspace() {
   const [chatAgentMode, setChatAgentMode] = useState<AgentMode>("chat");
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [generateImage, setGenerateImage] = useState(false);
-  const [imageModelChoice] = useState<ImageModelChoice>("auto");
+  const [imageModelChoice, setImageModelChoice] = useState<ImageModelChoice>("auto");
+  const [imageModels, setImageModels] = useState<ImageModelsConfig | null>(null);
   const [imageProgress, setImageProgress] = useState<{ prompt: string; progress: number; stage: string } | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
   const [previewImage, setPreviewImage] = useState<GeneratedImageItem | null>(null);
   const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
@@ -96,29 +112,82 @@ export function Workspace() {
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
 
-  const handleSend = useCallback(
-    async (text?: string): Promise<string> => {
-      const prompt = (text ?? w.draft).trim();
-      if (!generateImage || !prompt) {
-        return await w.send(text);
-      }
-      if (!w.token) {
-        setAuthModalMode("login");
-        return "";
-      }
-      w.setDraft("");
-      setImageProgress({ prompt, progress: 8, stage: "Creating image" });
+  function openSettings() {
+    if (typeof window !== "undefined" && window.location.pathname !== "/settings") {
       try {
-        const res = await apiRequest<{ jobId: string }>("/api/images/generate", w.token, {
+        sessionStorage.setItem(
+          SETTINGS_RETURN_KEY,
+          `${window.location.pathname}${window.location.search}`
+        );
+      } catch {
+        /* Storage may be blocked. */
+      }
+      pushBrowserUrl(`/settings${window.location.search}`);
+    }
+    setSettings(true);
+  }
+
+  function closeSettings() {
+    setSettings(false);
+    if (typeof window === "undefined" || window.location.pathname !== "/settings") return;
+    let returnTo = "/";
+    try {
+      returnTo = sessionStorage.getItem(SETTINGS_RETURN_KEY) || "/";
+      sessionStorage.removeItem(SETTINGS_RETURN_KEY);
+    } catch {
+      /* Storage may be blocked. */
+    }
+    replaceBrowserUrl(returnTo);
+    const id = chatIdFromHref(returnTo);
+    if (id && w.active !== id && w.sessionStatus === "authenticated") {
+      void w.open(id, { syncUrl: false });
+    }
+  }
+
+  function finishAuthNavigation(includeSavedReturn: boolean) {
+    if (typeof window === "undefined") return;
+    const current = `${window.location.pathname}${window.location.search}`;
+    const onLoginRoute = window.location.pathname === "/login";
+    const target =
+      onLoginRoute || includeSavedReturn ? readIntendedPage() : current;
+    clearIntendedPage();
+    if (onLoginRoute || target !== current) {
+      router.replace(target);
+    }
+  }
+
+  const runImageGeneration = useCallback(
+    async (
+      prompt: string,
+      model: ImageModelChoice,
+      loaderId: number,
+      retryErrorMessageId?: number
+    ): Promise<void> => {
+      try {
+        const res = await apiRequest<{
+          jobId: string;
+          conversationId: number;
+          title: string;
+          userMessageId: number;
+        }>("/api/images/generate", w.token, {
           method: "POST",
-          body: JSON.stringify({ prompt, model: imageModelChoice }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt,
+            model,
+            ...(w.active ? { conversationId: w.active } : {}),
+          }),
         });
+
+        // Conversation created/updated on server with title = res.title
+
         const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-        const sseRes = await fetch(`${baseUrl}/api/images/jobs/${encodeURIComponent(res.jobId)}/events`, {
-          headers: { Authorization: `Bearer ${w.token}` },
-        });
+        const sseRes = await fetch(
+          `${baseUrl}/api/images/jobs/${encodeURIComponent(res.jobId)}/events`,
+          { headers: { Authorization: `Bearer ${w.token}` }, credentials: "include" }
+        );
         if (!sseRes.ok || !sseRes.body) {
-          throw new Error("Could not connect to image progress stream.");
+          throw new Error("Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.");
         }
         const reader = sseRes.body.getReader();
         const decoder = new TextDecoder();
@@ -138,34 +207,174 @@ export function Workspace() {
               stage?: string;
               image?: GeneratedImageItem;
               error?: string;
+              code?: string;
+              retryable?: boolean;
+              prompt?: string;
+              messageId?: number;
             };
             if (payload.type === "progress") {
-              setImageProgress({
-                prompt,
-                progress: payload.progress ?? 10,
-                stage: payload.stage ?? "Creating image",
-              });
+              w.setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === loaderId
+                    ? {
+                        ...m,
+                        progress: payload.progress ?? 10,
+                        stage: payload.stage ?? "Creating image",
+                      }
+                    : m
+                )
+              );
             } else if (payload.type === "done" && payload.image) {
-              setImageProgress(null);
-              setGeneratedImages((prev) => [...prev, payload.image!]);
+              w.setMessages((prev) =>
+                prev.map((m) => {
+                  if (m.id === loaderId) {
+                    return {
+                      id: payload.messageId ?? loaderId,
+                      role: "assistant",
+                      content: prompt,
+                      kind: "image",
+                      image_id: payload.image!.id,
+                      image: payload.image!,
+                    };
+                  }
+                  if (retryErrorMessageId && m.id === retryErrorMessageId) {
+                    return {
+                      ...m,
+                      metadata: { ...(m.metadata ?? {}), retried: true },
+                    };
+                  }
+                  return m;
+                })
+              );
             } else if (payload.type === "error") {
-              setImageProgress(null);
-              showToast(payload.error ?? "Image generation failed.");
+              w.setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === loaderId
+                    ? {
+                        id: payload.messageId ?? loaderId,
+                        role: "assistant",
+                        content:
+                          payload.error ??
+                          "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.",
+                        kind: "error",
+                        metadata: {
+                          code: payload.code ?? "IMAGE_UNAVAILABLE",
+                          retryable: payload.retryable ?? true,
+                          prompt: payload.prompt ?? prompt,
+                        },
+                      }
+                    : m
+                )
+              );
             }
           }
         }
-      } catch (err) {
-        setImageProgress(null);
-        showToast(requestError(err));
+      } catch {
+        w.setMessages((prev) =>
+          prev.map((m) =>
+            m.id === loaderId
+              ? {
+                  ...m,
+                  role: "assistant",
+                  content:
+                    "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.",
+                  kind: "error",
+                  metadata: {
+                    code: "IMAGE_UNAVAILABLE",
+                    retryable: true,
+                    prompt,
+                  },
+                }
+              : m
+          )
+        );
       }
+    },
+    [w]
+  );
+
+  const handleSend = useCallback(
+    async (text?: string): Promise<string> => {
+      const prompt = (text ?? w.draft).trim();
+      if (!generateImage || !prompt) {
+        return await w.send(text);
+      }
+      if (!w.token) {
+        setAuthModalMode("login");
+        return "";
+      }
+      const now = Date.now();
+      const userMsgId = now;
+      const loaderId = now + 1;
+      w.setDraft("");
+      w.setMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: "user",
+          content: prompt,
+          kind: "text",
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: loaderId,
+          role: "assistant",
+          content: "",
+          kind: "image-loading",
+          progress: 8,
+          stage: "Creating image",
+          created_at: new Date().toISOString(),
+        },
+      ]);
+      await runImageGeneration(prompt, imageModelChoice, loaderId);
       return "";
     },
-    [generateImage, imageModelChoice, showToast, w]
+    [generateImage, imageModelChoice, runImageGeneration, w]
+  );
+
+  const handleRetryImage = useCallback(
+    (errorMessageId: number, prompt: string, modelOverride?: "cloudflare") => {
+      const now = Date.now();
+      const userMsgId = now;
+      const loaderId = now + 1;
+      const modelToUse = modelOverride ?? imageModelChoice;
+      w.setMessages((prev) => [
+        ...prev,
+        {
+          id: userMsgId,
+          role: "user",
+          content: prompt,
+          kind: "text",
+          created_at: new Date().toISOString(),
+        },
+        {
+          id: loaderId,
+          role: "assistant",
+          content: "",
+          kind: "image-loading",
+          progress: 8,
+          stage: "Creating image",
+          created_at: new Date().toISOString(),
+        },
+      ]);
+      void runImageGeneration(prompt, modelToUse, loaderId, errorMessageId);
+    },
+    [imageModelChoice, runImageGeneration, w]
   );
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [w.messages]);
+
+  useEffect(() => {
+    void apiRequest<ImageModelsConfig>("/api/images/models", "")
+      .then((cfg) => {
+        if (cfg && typeof cfg.gemini === "string" && typeof cfg.cloudflare === "string") {
+          setImageModels(cfg);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!w.token) {
@@ -178,6 +387,16 @@ export function Workspace() {
       })
       .catch(() => undefined);
   }, [w.token]);
+
+  useEffect(() => {
+    if (pathname === "/login") setAuthModalMode((mode) => mode ?? "login");
+    if (pathname === "/settings") setSettings(true);
+  }, [pathname]);
+
+  useEffect(() => {
+    const notice = takeLoginNotice();
+    if (notice) w.setNotice(notice);
+  }, []);
 
   useEffect(() => {
     setSidebar(window.matchMedia("(min-width: 901px)").matches);
@@ -194,7 +413,14 @@ export function Workspace() {
     const authCode = params.get("auth_code");
     const authError = params.get("auth_error");
     if (authCode || authError) {
-      window.history.replaceState({}, "", window.location.pathname);
+      params.delete("auth_code");
+      params.delete("auth_error");
+      const query = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+      );
     }
     if (authError) {
       showToast(
@@ -208,6 +434,7 @@ export function Workspace() {
           w.setToken(session.access_token);
           w.setAccount(session.user);
           showToast("Signed in with Google");
+          finishAuthNavigation(true);
         })
         .catch((err) => {
           showToast(requestError(err));
@@ -374,7 +601,20 @@ export function Workspace() {
     }
   }
 
-  const isEmptyHome = !w.messages.length && !(w.loading && w.account);
+  const isEmptyHome =
+    !w.messages.length &&
+    !(w.loading && w.account);
+
+  if (w.sessionStatus === "loading") {
+    return (
+      <main className="workspace-loader-screen" role="status" aria-live="polite">
+        <div className="workspace-loader">
+          <span className="workspace-loader-spinner" aria-hidden="true" />
+          <span>Loading workspace…</span>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className={`workspace-app ${sidebar ? "sidebar-open" : ""}`}>
@@ -399,7 +639,7 @@ export function Workspace() {
         onInbox={() => setView("inbox")}
         onOpenAuth={() => setAuthModalMode("login")}
         onOpenAccount={() => setAccountModalOpen(true)}
-        onOpenSettings={() => setSettings(true)}
+        onOpenSettings={openSettings}
         onOpenGetApps={() => setGetAppsOpen(true)}
         onOpenGitHub={() => setGithubOpen(true)}
         onOpenInfo={(info) => setInfoModal(info)}
@@ -455,7 +695,7 @@ export function Workspace() {
               </svg>
             </button>
           )}
-          {!w.account && (
+          {w.sessionStatus === "anonymous" && (
             <nav className="topbar-auth" aria-label="Account">
               <button
                 type="button"
@@ -523,6 +763,15 @@ export function Workspace() {
                               Sign in
                             </button>
                           )}
+                          {w.sessionStatus === "unverified" && (
+                            <button
+                              type="button"
+                              className="inline-auth-link"
+                              onClick={w.retrySession}
+                            >
+                              Retry
+                            </button>
+                          )}
                         </p>
                       )}
                       <PromptComposer
@@ -535,6 +784,9 @@ export function Workspace() {
                         setWebTools={w.setWebTools}
                         generateImage={generateImage}
                         setGenerateImage={setGenerateImage}
+                        imageModelChoice={imageModelChoice}
+                        setImageModelChoice={setImageModelChoice}
+                        imageModels={imageModels}
                         documents={w.documents}
                         onUpload={w.upload}
                         onClearDocument={w.clearDocument}
@@ -615,6 +867,16 @@ export function Workspace() {
                         last={index === w.messages.length - 1}
                         pending={w.sending}
                         regenerate={() => void w.send("", undefined, true)}
+                        onOpenImage={(item) => setPreviewImage(item)}
+                        onShareImage={(item) => {
+                          if (navigator.share) {
+                            void navigator.share({ title: "ChatOps Image", url: item.url });
+                          } else {
+                            void navigator.clipboard?.writeText(item.url);
+                            showToast("Image link copied");
+                          }
+                        }}
+                        onRetryImage={handleRetryImage}
                       />
                     ))}
                     {w.toolStatus && (
@@ -650,6 +912,11 @@ export function Workspace() {
                         label={imageProgress.stage}
                       />
                     )}
+                    {imageError && (
+                      <p className="workspace-notice image-gen-error" role="alert">
+                        {imageError}
+                      </p>
+                    )}
                     <div ref={end} />
                   </div>
 
@@ -666,6 +933,15 @@ export function Workspace() {
                             Sign in
                           </button>
                         )}
+                        {w.sessionStatus === "unverified" && (
+                          <button
+                            type="button"
+                            className="inline-auth-link"
+                            onClick={w.retrySession}
+                          >
+                            Retry
+                          </button>
+                        )}
                       </p>
                     )}
                     <PromptComposer
@@ -678,6 +954,9 @@ export function Workspace() {
                       setWebTools={w.setWebTools}
                       generateImage={generateImage}
                       setGenerateImage={setGenerateImage}
+                      imageModelChoice={imageModelChoice}
+                      setImageModelChoice={setImageModelChoice}
+                      imageModels={imageModels}
                       documents={w.documents}
                       onUpload={w.upload}
                       onClearDocument={w.clearDocument}
@@ -688,6 +967,14 @@ export function Workspace() {
                       onOpenVoiceMode={() => setVoice(true)}
                       onToast={showToast}
                       openModelMenuSignal={openModelMenuSignal}
+                      customModels={customModels}
+                      onOpenAddModel={() => {
+                        if (!w.token) {
+                          setAuthModalMode("login");
+                          return;
+                        }
+                        setAddModelOpen(true);
+                      }}
                     />
                   </div>
                 </>
@@ -736,7 +1023,7 @@ export function Workspace() {
           token={w.token}
           account={w.account}
           updated={w.setAccount}
-          close={() => setSettings(false)}
+          close={closeSettings}
           theme={theme}
           setTheme={setTheme}
           onSignOut={w.signOut}
@@ -795,7 +1082,7 @@ export function Workspace() {
                     aria-label="Open settings"
                     onClick={() => {
                       setAccountModalOpen(false);
-                      setSettings(true);
+                      openSettings();
                     }}
                   >
                     ···
@@ -1005,10 +1292,18 @@ export function Workspace() {
         open={authModalMode !== null}
         initialMode={authModalMode ?? "login"}
         resolvedTheme={resolvedTheme}
-        onClose={() => setAuthModalMode(null)}
+        onClose={() => {
+          setAuthModalMode(null);
+          if (typeof window !== "undefined" && window.location.pathname === "/login") {
+            const target = readIntendedPage();
+            clearIntendedPage();
+            router.replace(target);
+          }
+        }}
         onAuthenticated={(token, user) => {
           w.setToken(token);
           w.setAccount(user);
+          finishAuthNavigation(false);
         }}
         onToast={showToast}
         onOpenInfo={(info) => setInfoModal(info)}

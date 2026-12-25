@@ -18,10 +18,15 @@ coverage/
 
 # Logs
 *.log
+build_log.txt
 logs/
 npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
+
+# Local scratch scripts
+*.ps1
+*.bat
 
 # OS files
 .DS_Store

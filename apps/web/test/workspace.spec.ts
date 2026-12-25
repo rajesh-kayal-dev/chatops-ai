@@ -133,6 +133,51 @@ test("sign-out cancels a pending reply and clears private workspace state", asyn
   expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBeNull();
 });
 
+test("a restored session stays signed in while /api/auth/me is pending", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/auth/me", async (route) => { await gate; await route.fulfill({ json: account }); });
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+  release();
+  await expect(page.getByText("Test User", { exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+  await expect(message(page)).toBeEnabled();
+});
+
+test("a transient session-check failure keeps the token and can be retried", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
+  let attempts = 0;
+  await page.route("**/api/auth/me", async (route) => {
+    attempts += 1;
+    if (attempts === 1) await route.fulfill({ status: 503, json: { detail: "Session service unavailable" } });
+    else await route.fulfill({ json: account });
+  });
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/");
+  await expect(page.locator(".workspace-notice")).toContainText("Session service unavailable");
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBe("test-session");
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("Test User", { exact: true })).toBeVisible();
+});
+
+test("a 401 from the session check clears the session", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
+  await page.route("**/api/auth/me", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login\?next=%2F$/);
+  await expect(page.locator(".workspace-notice")).toContainText("Your session expired");
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBeNull();
+  await expect(page.getByRole("navigation", { name: "Account" }).getByRole("button", { name: "Log in", exact: true })).toBeVisible();
+});
+
 test("expired sessions clear saved history", async ({ page }) => {
   await session(page); await page.route("**/api/conversations/10", (route) => route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } }));
   await page.getByRole("button", { name: "First conversation", exact: true }).click();
@@ -201,4 +246,141 @@ test("auth modal validates email and toggles password visibility in register mod
   await expect(password).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Show password" }).click();
   await expect(password).toHaveAttribute("type", "text");
+});
+
+test("refreshing Settings keeps the URL, session, and settings open without a login flash", async ({ page }) => {
+  let holdMe = false;
+  let release = () => {};
+  let gate: Promise<void> = Promise.resolve();
+  let meCalls = 0;
+  await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
+  await page.route("**/api/auth/me", async (route) => {
+    meCalls += 1;
+    if (holdMe) await gate;
+    await route.fulfill({ json: account });
+  });
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+
+  await page.goto("/");
+  await expect(message(page)).toBeEnabled();
+  await nav(page);
+  await page.locator(".account-menu > summary").click();
+  await page.getByRole("button", { name: "Account & Profile Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.locator(".settings-shell-modal")).toBeVisible();
+
+  holdMe = true;
+  gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.locator(".workspace-loader")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Log in", exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBe("test-session");
+  await expect.poll(() => meCalls).toBe(2);
+  const callsBeforeRelease = meCalls;
+  expect(callsBeforeRelease).toBe(2);
+
+  release();
+  await expect(page.locator(".settings-shell-modal")).toBeVisible();
+  await expect(page.locator(".workspace-sidebar").getByText("Test User", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  expect(meCalls).toBe(callsBeforeRelease);
+});
+
+test("refreshing /chat/<id> keeps that conversation open and signed in", async ({ page }) => {
+  let holdMe = false;
+  let release = () => {};
+  let gate: Promise<void> = Promise.resolve();
+  let meCalls = 0;
+  await page.addInitScript(() => localStorage.setItem("chatops_token", "test-session"));
+  await page.route("**/api/auth/me", async (route) => {
+    meCalls += 1;
+    if (holdMe) await gate;
+    await route.fulfill({ json: account });
+  });
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/conversations/10", (route) => route.fulfill({
+    json: {
+      ...conversations[0],
+      messages: [
+        { id: 1, role: "user", content: "Saved question" },
+        { id: 2, role: "assistant", content: "Saved answer" },
+      ],
+    },
+  }));
+
+  await page.goto("/");
+  await expect(message(page)).toBeEnabled();
+  await nav(page);
+  await page.getByRole("button", { name: "First conversation", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/10$/);
+  await expect(page.getByText("Saved answer", { exact: true })).toBeVisible();
+  expect(meCalls).toBe(1);
+
+  holdMe = true;
+  gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/chat\/10$/);
+  await expect(page.locator(".workspace-loader")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Account" })).toHaveCount(0);
+  await expect(page.getByText("Saved answer", { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBe("test-session");
+  await expect.poll(() => meCalls).toBe(2);
+  const callsBeforeRelease = meCalls;
+  expect(callsBeforeRelease).toBe(2);
+
+  release();
+  await expect(page.getByText("Saved answer", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/chat\/10$/);
+  await nav(page);
+  await expect(page.getByText("Test User", { exact: true })).toBeVisible();
+  expect(meCalls).toBe(callsBeforeRelease);
+});
+
+test("a confirmed 401 saves the intended URL and returns to it after login", async ({ page }) => {
+  let valid = false;
+  let meCalls = 0;
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("chatops_token")) {
+      localStorage.setItem("chatops_token", "expired-token");
+    }
+  });
+  await page.route("**/api/auth/me", async (route) => {
+    meCalls += 1;
+    if (!valid) await route.fulfill({ status: 401, json: { detail: "Invalid or expired token" } });
+    else await route.fulfill({ json: account });
+  });
+  await page.route("**/api/auth/login", async (route) => {
+    valid = true;
+    await route.fulfill({
+      json: { access_token: "fresh-token", token_type: "bearer", user: account },
+    });
+  });
+  await page.route("**/api/conversations", (route) => route.fulfill({ json: conversations }));
+  await page.route("**/api/rag/documents?*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/conversations/10", (route) => route.fulfill({
+    json: {
+      ...conversations[0],
+      messages: [{ id: 2, role: "assistant", content: "Returned to saved chat" }],
+    },
+  }));
+
+  await page.goto("/chat/10?keep=1");
+  await expect(page).toHaveURL(/\/login\?next=%2Fchat%2F10%3Fkeep%3D1$/);
+  expect(meCalls).toBe(1);
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBeNull();
+  await expect(page.locator("#auth-dialog")).toBeVisible();
+
+  await page.getByLabel("Your email", { exact: true }).fill(account.email);
+  await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+  await page.getByPlaceholder("Password").fill("TestPass123!");
+  await page.locator("#auth-dialog").getByRole("button", { name: "Sign in", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/chat\/10\?keep=1$/);
+  await expect(page.getByText("Returned to saved chat", { exact: true })).toBeVisible();
+  await expect(page.locator(".workspace-sidebar").getByText("Test User", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("chatops_token"))).toBe("fresh-token");
 });
