@@ -2,6 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { useClickOutside } from "../../lib/use-click-outside";
 import { UserAvatar } from "./user-avatar";
 import {
   Archive,
@@ -103,6 +104,10 @@ export function Sidebar({
         setOpenProjectMenu(null);
       }
     };
+
+    const closeAccountMenu = () => {
+      setOpenMenu?.(null);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpenProjectMenu(null);
     };
@@ -113,6 +118,18 @@ export function Sidebar({
       window.removeEventListener("keydown", onKey);
     };
   }, [openProjectMenu]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenu(null);
+    };
+    document.addEventListener("mousedown", closeAccountMenu);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", closeAccountMenu);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
 
   async function saveInlineRename(chatId: number) {
     const trimmed = editingTitle.trim();
@@ -208,10 +225,16 @@ export function Sidebar({
     const isPinned = w.pins.includes(chat.id);
     const isMenuOpen = openMenu?.chatId === chat.id;
     const isEditing = editingChatId === chat.id;
+    const isDragging = draggingChatId === chat.id;
     return (
       <div
-        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}`}
+        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}${isDragging ? " is-dragging" : ""}`}
         key={chat.id}
+        onDragStart={(e) => {
+          e.dataTransfer?.setData("text/plain", String(chat.id));
+          setDraggingChatId(chat.id);
+        }}
+        onDragEnd={() => setDraggingChatId(null)}
       >
         {isEditing ? (
           <input
@@ -780,6 +803,12 @@ export function Sidebar({
             <button type="button" onClick={() => onOpenInfo("privacy")}>Privacy Policy</button>
             <button type="button" onClick={() => onOpenInfo("cookies")}>Cookies</button>
           </div>
+          <useClickOutside
+            ref={undefined}
+            enabled={true}
+            onClose={closeAccountMenu}
+            onEscape={closeAccountMenu}
+          />
         </div>
       )}
 

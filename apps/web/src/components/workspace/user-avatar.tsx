@@ -21,16 +21,19 @@ export function UserAvatar({
   const showImage = Boolean(src && !failed);
 
   return (
-    <div className={className}>
+    <div className={className} style={{ width: "28px", height: "28px" }}>
       {showImage ? (
         <img
           src={src ?? ""}
           alt=""
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
       ) : (
-        initial
+        <span className="initial" style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px" }}>
+          {initial}
+        </span>
       )}
     </div>
   );

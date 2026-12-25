@@ -98,6 +98,8 @@ export function Workspace() {
   const { installed: pwaInstalled, promptInstall } = usePwaInstall();
   const end = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
+  const [draggingChatId, setDraggingChatId] = useState<number | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -850,6 +852,7 @@ export function Workspace() {
                     className="chat-stream"
                     aria-live="polite"
                     aria-busy={w.sending || w.loading}
+                    style={{ overflowX: "auto" }}
                   >
                     {w.loading && w.account && (
                       <p role="status">Loading conversation…</p>
