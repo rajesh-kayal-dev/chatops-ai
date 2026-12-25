@@ -585,10 +585,10 @@ export function PromptComposer({
                 id="menu-image-btn"
                 aria-checked={generateImage}
                 data-toggle-tool="Generate image"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => {
                   const next = !generateImage;
                   setGenerateImage(next);
+                  setOpenMenu(null);
                   onToast(`Generate image ${next ? "enabled" : "disabled"}`);
                 }}
               >
