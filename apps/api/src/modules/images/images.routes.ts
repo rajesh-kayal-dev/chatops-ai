@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errors.js";
 import { env } from "../../config/env.js";
+import { loadSnapshot } from "../conversations/conversations.repository.js";
 import {
   getImageJob,
   startImageGenerationJob,
@@ -24,8 +25,9 @@ imagesRouter.use(imagesLimit);
 imagesRouter.use(requireAuth);
 
 const generateSchema = z.object({
-  prompt: z.string().trim().min(1, "Prompt is required.").max(2000),
+  prompt: z.string().min(1, "Prompt is required.").max(2000).refine((value) => Boolean(value.trim()), "Prompt is required."),
   model: z.enum(["auto", "gemini", "cloudflare"]).default("auto"),
+  conversation_id: z.number().int().positive().optional(),
 });
 
 imagesRouter.get("/models", (_req, res) => {
@@ -36,10 +38,11 @@ imagesRouter.get("/models", (_req, res) => {
   });
 });
 
-imagesRouter.post("/generate", (req: AuthedRequest, res, next) => {
+imagesRouter.post("/generate", async (req: AuthedRequest, res, next) => {
   try {
     const body = generateSchema.parse(req.body);
-    const job = startImageGenerationJob(req.user!.id, body.prompt, body.model);
+    const snapshot = await loadSnapshot(req.user!.id, body.conversation_id);
+    const job = startImageGenerationJob(req.user!.id, body.prompt, body.model, snapshot);
     res.status(202).json({ jobId: job.id });
   } catch (error) {
     next(error);

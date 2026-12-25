@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Download,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Share2,
@@ -13,54 +14,50 @@ import {
 
 export type ImageModelChoice = "auto" | "gemini" | "cloudflare";
 
-export interface GeneratedImageItem {
-  id: string;
-  prompt: string;
-  provider: "gemini" | "cloudflare";
-  model: string;
-  url: string;
-  width: number;
-  height: number;
-  createdAt: string;
-}
+import type { GeneratedImageItem } from "./types";
+export type { GeneratedImageItem } from "./types";
 
-export function ImageDotGrid({
+export function ImageLoader({
   progress,
-  label = "Creating image",
+  prompt,
 }: {
   progress: number;
-  label?: string;
+  prompt: string;
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(progress)));
-  const cols = 24;
-  const rows = 14;
-  const activeCount = Math.floor(((clamped + 4) / 100) * cols * rows);
-
   return (
     <div className="img-gen-progress-card" role="status" aria-live="polite">
-      <div className="img-gen-progress-label">{label}</div>
-      <div
-        className="img-gen-dot-grid"
-        style={{
-          gridTemplateColumns: `repeat(${cols}, 1fr)`,
-        }}
-        aria-hidden="true"
-      >
-        {Array.from({ length: cols * rows }).map((_, i) => {
-          const isLit = i < activeCount;
-          const waveDelay = `${(i % cols) * 35 + Math.floor(i / cols) * 20}ms`;
-          return (
-            <span
-              key={i}
-              className={`img-gen-dot ${isLit ? "is-lit" : ""}`}
-              style={{ animationDelay: waveDelay }}
-            />
-          );
-        })}
+      <div className="img-gen-progress-stage">
+        <div className="img-gen-progress-head">
+          <span className="img-gen-progress-label"><LoaderCircle className="img-gen-spinner" size={18} aria-hidden="true" /> Creating image</span>
+          <span className="img-gen-progress-pill">{clamped}%</span>
+        </div>
+        <div className="img-gen-progress-space" aria-hidden="true" />
+        <div className="img-gen-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamped}>
+          <div className="img-gen-progress-fill" style={{ width: `${clamped}%` }} />
+        </div>
       </div>
-      <span className="img-gen-progress-pill">{clamped}%</span>
+      <div className="img-gen-thumb-info"><p className="img-gen-prompt" title={prompt}>{prompt}</p><div className="img-gen-thumb-footer" aria-hidden="true" /></div>
     </div>
   );
+}
+
+export function imageDownloadName(image: GeneratedImageItem): string {
+  const slug = image.prompt.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "") || "image";
+  return `${slug}-${image.id.slice(0, 8)}.png`;
+}
+
+async function downloadImage(image: GeneratedImageItem) {
+  const response = await fetch(image.url);
+  if (!response.ok) throw new Error("Image download failed.");
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = imageDownloadName(image);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function ImageThumbnailCard({
@@ -73,7 +70,7 @@ export function ImageThumbnailCard({
   onShare: (image: GeneratedImageItem) => void;
 }) {
   return (
-    <div className="img-gen-thumb-wrap">
+    <figure className="img-gen-thumb-wrap">
       <button
         type="button"
         className="img-gen-thumb-btn"
@@ -82,10 +79,16 @@ export function ImageThumbnailCard({
       >
         <img src={image.url} alt={image.prompt} className="img-gen-thumb-img" />
       </button>
-      <div className="img-gen-thumb-overlay">
+      <figcaption className="img-gen-thumb-info">
+        <p className="img-gen-thumb-caption">{image.prompt}</p>
+        <div className="img-gen-thumb-footer">
         <span className="img-gen-thumb-meta">
-          {image.provider} · {image.model}
+          {image.provider === "cloudflare" ? "Cloudflare" : "Gemini"} · {image.model.split("/").at(-1)}
         </span>
+        <a href={image.url} download={imageDownloadName(image)} className="img-gen-icon-pill" aria-label="Download image"
+          onClick={(event) => { event.preventDefault(); void downloadImage(image).catch(() => window.open(image.url, "_blank", "noopener,noreferrer")); }}>
+          <Download size={14} aria-hidden="true" />
+        </a>
         <button
           type="button"
           className="img-gen-icon-pill"
@@ -97,8 +100,9 @@ export function ImageThumbnailCard({
         >
           <Share2 size={14} aria-hidden="true" />
         </button>
-      </div>
-    </div>
+        </div>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -134,16 +138,7 @@ export function ImagePreviewPanel({
 
   async function handleDownload() {
     try {
-      const res = await fetch(image.url);
-      const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objUrl;
-      a.download = `chatops-image-${image.id.slice(0, 8)}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(objUrl);
+      await downloadImage(image);
       onToast("Image downloaded");
     } catch {
       window.open(image.url, "_blank", "noopener,noreferrer");

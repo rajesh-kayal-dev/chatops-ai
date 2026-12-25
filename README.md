@@ -282,3 +282,8 @@ API integration tests read `DATABASE_URL` from `.env` and create and drop their 
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE).
+# Image chat
+
+Image generation keeps the original prompt and generated image together in the conversation history. The progress card uses server-sent events and the completed card supports downloading with a prompt-based filename and sharing the image link.
+
+The image service adds a default photographic style only when the prompt has no recognized style. The original prompt remains unchanged in the conversation and image records. Apply database migration `010_message_image.sql` with `pnpm --filter @chatops/api db:migrate` before using image chat on an existing database.
