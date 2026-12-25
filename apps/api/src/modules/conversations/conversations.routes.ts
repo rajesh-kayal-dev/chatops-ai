@@ -45,7 +45,12 @@ conversationsRouter.get("/:id", async (req: AuthedRequest, res, next) => {
   try {
     const conversation = await pool.query("SELECT * FROM conversations WHERE id=$1 AND user_id=$2", [req.params.id, req.user!.id]);
     if (!conversation.rowCount) return res.status(404).json({ detail: "Conversation not found" });
-    const messages = await pool.query("SELECT * FROM messages WHERE conversation_id=$1 ORDER BY id ASC", [req.params.id]);
+    const messages = await pool.query(`SELECT m.id, m.role, m.content,
+      CASE WHEN i.id IS NULL THEN NULL ELSE json_build_object(
+        'id', i.id, 'prompt', i.prompt, 'provider', i.provider, 'model', i.model,
+        'url', i.url, 'width', i.width, 'height', i.height, 'createdAt', i.created_at
+      ) END AS image FROM messages m LEFT JOIN images i ON i.id=m.image_id
+      WHERE m.conversation_id=$1 ORDER BY m.id ASC`, [req.params.id]);
     res.json({ ...conversation.rows[0], messages: messages.rows });
   } catch (error) { next(error); }
 });

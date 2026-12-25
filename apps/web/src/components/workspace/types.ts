@@ -1,6 +1,7 @@
 export interface Account { id: number; name: string; email: string; role: "USER" | "ADMIN"; phone?: string | null; avatar_url?: string | null; }
 export interface Conversation { id: number; title: string; updated_at?: string; }
-export interface Message { id: number; role: "user" | "assistant"; content: string; }
+export interface GeneratedImageItem { id: string; prompt: string; provider: "gemini" | "cloudflare"; model: string; url: string; width: number; height: number; createdAt: string; }
+export interface Message { id: number; role: "user" | "assistant"; content: string; image?: GeneratedImageItem | null; imageProgress?: number; imageError?: string; }
 export type ProjectMemory = "default" | "isolated" | "shared";
 export interface Project { id: string; name: string; chat_ids: number[]; iconId?: string; color?: string; memory?: ProjectMemory; }
 export interface Action { name: string; description: string; args: Record<string, unknown>; }

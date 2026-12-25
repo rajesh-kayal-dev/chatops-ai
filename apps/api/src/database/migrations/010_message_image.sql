@@ -1,0 +1,1 @@
+ALTER TABLE messages ADD COLUMN image_id UUID REFERENCES images(id) ON DELETE SET NULL;

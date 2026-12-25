@@ -4,7 +4,7 @@ import { fallbackConversationTitle } from "./conversation-title.js";
 
 export interface StoredMessage { id: number; role: "user" | "assistant"; content: string; }
 export interface ConversationSnapshot { conversationId?: number; title?: string; latestId: number; messages: StoredMessage[]; }
-export interface SaveTurnOptions { title?: string; replaceTitle?: string; }
+export interface SaveTurnOptions { title?: string; replaceTitle?: string; imageId?: string; }
 export interface SaveTurnResult {
   conversation_id: number;
   message_id: number;
@@ -49,7 +49,7 @@ export async function saveTurn(userId: number, snapshot: ConversationSnapshot, q
     }
     signal?.throwIfAborted();
     const user = await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'user',$2) RETURNING id", [conversationId, question]);
-    const assistant = await client.query("INSERT INTO messages(conversation_id,role,content) VALUES($1,'assistant',$2) RETURNING id", [conversationId, answer]);
+    const assistant = await client.query("INSERT INTO messages(conversation_id,role,content,image_id) VALUES($1,'assistant',$2,$3) RETURNING id", [conversationId, answer, options.imageId ?? null]);
     await client.query("UPDATE conversations SET updated_at=NOW() WHERE id=$1", [conversationId]);
     signal?.throwIfAborted();
     await client.query("COMMIT");

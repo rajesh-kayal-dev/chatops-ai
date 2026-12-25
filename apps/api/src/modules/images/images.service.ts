@@ -3,6 +3,8 @@ import { EventEmitter } from "node:events";
 import { env } from "../../config/env.js";
 import { pool } from "../../database/pool.js";
 import { HttpError } from "../../middleware/errors.js";
+import { saveTurn, type ConversationSnapshot } from "../conversations/conversations.repository.js";
+import { imageProviderPrompt } from "./images.prompt.js";
 
 export type ImageModelMode = "auto" | "gemini" | "cloudflare";
 export type ImageProviderName = "gemini" | "cloudflare";
@@ -225,6 +227,10 @@ export interface ImageJobEvent {
   stage?: string;
   image?: ImageRecord;
   error?: string;
+  conversationId?: number;
+  userMessageId?: number;
+  messageId?: number;
+  title?: string;
 }
 
 export interface ImageJob {
@@ -284,7 +290,8 @@ async function generateWithFallback(
 export function startImageGenerationJob(
   userId: number,
   prompt: string,
-  mode: ImageModelMode
+  mode: ImageModelMode,
+  snapshot: ConversationSnapshot
 ): ImageJob {
   cleanupExpiredJobs();
   const id = randomUUID();
@@ -310,7 +317,7 @@ export function startImageGenerationJob(
 
     try {
       emitJobEvent(job, { type: "progress", progress: 15, stage: "Generating with AI..." });
-      const generated = await generateWithFallback(mode, prompt);
+      const generated = await generateWithFallback(mode, imageProviderPrompt(prompt));
       clearInterval(timer);
 
       emitJobEvent(job, { type: "progress", progress: 84, stage: "Uploading image..." });
@@ -349,10 +356,15 @@ export function startImageGenerationJob(
       );
 
       const row = saved.rows[0];
+      const turn = await saveTurn(userId, snapshot, prompt, "Image generated", undefined, { imageId: id });
       emitJobEvent(job, {
         type: "done",
         progress: 100,
         stage: "Done",
+        conversationId: turn.conversation_id,
+        userMessageId: turn.user_message_id,
+        messageId: turn.message_id,
+        title: turn.title,
         image: {
           id: row.id,
           userId: row.user_id,

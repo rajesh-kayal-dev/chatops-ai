@@ -31,7 +31,7 @@ import { SnowfallBackground } from "./snowfall-background";
 import { SantaShowcase } from "./santa-popup";
 import { usePwaInstall } from "../pwa/pwa-manager";
 import {
-  ImageDotGrid,
+  ImageLoader,
   ImagePreviewPanel,
   ImageThumbnailCard,
   type GeneratedImageItem,
@@ -74,8 +74,6 @@ export function Workspace() {
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [generateImage, setGenerateImage] = useState(false);
   const [imageModelChoice] = useState<ImageModelChoice>("auto");
-  const [imageProgress, setImageProgress] = useState<{ prompt: string; progress: number; stage: string } | null>(null);
-  const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
   const [previewImage, setPreviewImage] = useState<GeneratedImageItem | null>(null);
   const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
   const [addModelOpen, setAddModelOpen] = useState(false);
@@ -98,69 +96,10 @@ export function Workspace() {
 
   const handleSend = useCallback(
     async (text?: string): Promise<string> => {
-      const prompt = (text ?? w.draft).trim();
-      if (!generateImage || !prompt) {
-        return await w.send(text);
-      }
-      if (!w.token) {
-        setAuthModalMode("login");
-        return "";
-      }
-      w.setDraft("");
-      setImageProgress({ prompt, progress: 8, stage: "Creating image" });
-      try {
-        const res = await apiRequest<{ jobId: string }>("/api/images/generate", w.token, {
-          method: "POST",
-          body: JSON.stringify({ prompt, model: imageModelChoice }),
-        });
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-        const sseRes = await fetch(`${baseUrl}/api/images/jobs/${encodeURIComponent(res.jobId)}/events`, {
-          headers: { Authorization: `Bearer ${w.token}` },
-        });
-        if (!sseRes.ok || !sseRes.body) {
-          throw new Error("Could not connect to image progress stream.");
-        }
-        const reader = sseRes.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const parts = buffer.split("\n\n");
-          buffer = parts.pop() ?? "";
-          for (const chunk of parts) {
-            const dataLine = chunk.split("\n").find((l) => l.startsWith("data: "));
-            if (!dataLine) continue;
-            const payload = JSON.parse(dataLine.slice(6)) as {
-              type: "progress" | "done" | "error";
-              progress?: number;
-              stage?: string;
-              image?: GeneratedImageItem;
-              error?: string;
-            };
-            if (payload.type === "progress") {
-              setImageProgress({
-                prompt,
-                progress: payload.progress ?? 10,
-                stage: payload.stage ?? "Creating image",
-              });
-            } else if (payload.type === "done" && payload.image) {
-              setImageProgress(null);
-              setGeneratedImages((prev) => [...prev, payload.image!]);
-            } else if (payload.type === "error") {
-              setImageProgress(null);
-              showToast(payload.error ?? "Image generation failed.");
-            }
-          }
-        }
-      } catch (err) {
-        setImageProgress(null);
-        showToast(requestError(err));
-      }
-      return "";
+      if (generateImage) return w.sendImage(text ?? w.draft, imageModelChoice);
+      return w.send(text);
     },
-    [generateImage, imageModelChoice, showToast, w]
+    [generateImage, imageModelChoice, w]
   );
 
   useEffect(() => {
@@ -607,7 +546,16 @@ export function Workspace() {
                     {w.loading && w.account && (
                       <p role="status">Loading conversation…</p>
                     )}
-                    {w.messages.map((message, index) => (
+                    {w.messages.map((message, index) => message.image ? (
+                      <ImageThumbnailCard key={message.id} image={message.image} onOpen={setPreviewImage} onShare={(item) => {
+                        if (navigator.share) void navigator.share({ title: "ChatOps Image", url: item.url }).catch(() => undefined);
+                        else void navigator.clipboard.writeText(item.url).then(() => showToast("Image link copied")).catch(() => showToast("Unable to copy image link"));
+                      }} />
+                    ) : message.imageProgress !== undefined ? (
+                      <ImageLoader key={message.id} progress={message.imageProgress} prompt={w.messages[index - 1]?.content ?? ""} />
+                    ) : message.imageError ? (
+                      <p key={message.id} role="alert" className="workspace-notice">{message.imageError}</p>
+                    ) : (
                       <Message
                         key={message.id}
                         message={message}
@@ -629,27 +577,6 @@ export function Workspace() {
                         token={w.token}
                       />
                     ))}
-                    {generatedImages.map((img) => (
-                      <ImageThumbnailCard
-                        key={img.id}
-                        image={img}
-                        onOpen={(item) => setPreviewImage(item)}
-                        onShare={(item) => {
-                          if (navigator.share) {
-                            void navigator.share({ title: "ChatOps Image", url: item.url });
-                          } else {
-                            void navigator.clipboard?.writeText(item.url);
-                            showToast("Image link copied");
-                          }
-                        }}
-                      />
-                    ))}
-                    {imageProgress && (
-                      <ImageDotGrid
-                        progress={imageProgress.progress}
-                        label={imageProgress.stage}
-                      />
-                    )}
                     <div ref={end} />
                   </div>
 

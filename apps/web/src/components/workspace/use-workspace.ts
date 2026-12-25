@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, apiRequest, requestError } from "../../lib/api";
 import { readChatStream } from "../../lib/stream";
 import { rememberAccount } from "../../lib/accounts";
-import type { Account, Action, Conversation, Message, Mode, Project } from "./types";
+import type { Account, Action, Conversation, GeneratedImageItem, Message, Mode, Project } from "./types";
+import type { ImageModelChoice } from "./image-generation";
 
 const json = (body: object): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const defaultProjects: Project[] = [{ id: "chatops", name: "ChatOps", chat_ids: [] }, { id: "personal", name: "Personal Workspace", chat_ids: [] }];
@@ -31,6 +32,7 @@ export function useWorkspace() {
   const [pins, setPins] = useState<number[]>([]);
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   const busy = useRef(false);
+  const temporaryId = useRef(-100);
   const request = useRef<AbortController | null>(null);
   const [metaOwner, setMetaOwner] = useState<number | null>(null);
 
@@ -119,9 +121,16 @@ export function useWorkspace() {
     if (account && metaOwner === account.id) sessionStorage.setItem(`chatops_workspace_${account.id}`, JSON.stringify({ pins, projects }));
   }, [pins, projects, account?.id, metaOwner]);
 
-  function newChat() { if (busy.current) return; reset(); setLoading(false); setNotice(""); }
+  function setChatUrl(id?: number) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("chat", String(id));
+    else url.searchParams.delete("chat");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  function newChat() { if (busy.current) return; reset(); setChatUrl(); setLoading(false); setNotice(""); }
   async function open(id: number) {
     if (busy.current) return;
+    setChatUrl(id);
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     setLoading(true); setActive(id); setMessages([]); setActions([]); setDocuments([]); setNotice("");
@@ -135,6 +144,75 @@ export function useWorkspace() {
     finally { if (!controller.signal.aborted) setLoading(false); }
   }
 
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!account || restored.current) return;
+    restored.current = true;
+    const id = Number(new URL(window.location.href).searchParams.get("chat"));
+    if (Number.isSafeInteger(id) && id > 0) void open(id);
+  }, [account, open]);
+
+  async function sendImage(prompt: string, model: ImageModelChoice): Promise<string> {
+    if (!prompt.trim() || busy.current || loading) return "";
+    if (!account || !token) { setNotice("Sign in to generate images."); return ""; }
+    busy.current = true; setSending(true); setNotice(""); setDraft("");
+    request.current?.abort();
+    const controller = new AbortController(); request.current = controller;
+    const userId = temporaryId.current--;
+    const loaderId = temporaryId.current--;
+    setMessages((current) => [...current,
+      { id: userId, role: "user", content: prompt },
+      { id: loaderId, role: "assistant", content: "", imageProgress: 0 },
+    ]);
+    let completed = false;
+    try {
+      const job = await apiRequest<{ jobId: string }>("/api/images/generate", token, {
+        ...json({ prompt, model, conversation_id: active }), signal: controller.signal,
+      });
+      const response = await apiFetch(`/api/images/jobs/${encodeURIComponent(job.jobId)}/events`, token, { signal: controller.signal });
+      if (!response.body) throw new Error("Could not connect to image progress stream.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n"); buffer = chunks.pop() ?? "";
+        for (const chunk of chunks) {
+          const data = chunk.split("\n").find((line) => line.startsWith("data: "));
+          if (!data) continue;
+          const event = JSON.parse(data.slice(6)) as {
+            type: string; progress?: number; image?: GeneratedImageItem; error?: string;
+            conversationId?: number; title?: string;
+          };
+          if (event.type === "progress" && typeof event.progress === "number") {
+            const progress = Math.max(0, Math.min(100, event.progress));
+            setMessages((current) => current.map((message) => message.id === loaderId
+              ? { ...message, imageProgress: Math.max(message.imageProgress ?? 0, progress) } : message));
+          } else if (event.type === "done" && event.image && event.conversationId) {
+            completed = true;
+            const image = event.image;
+            setMessages((current) => current.map((message) => message.id === loaderId
+              ? { ...message, imageProgress: undefined, image } : message));
+            setActive(event.conversationId);
+            setChatUrl(event.conversationId);
+            if (event.title) applyConversationTitle(event.conversationId, event.title);
+          } else if (event.type === "error") throw new Error(event.error ?? "Image generation failed.");
+        }
+      }
+      if (!completed) throw new Error("Image generation stream ended before completion.");
+      try { await refresh(controller.signal); } catch { /* The image is already saved. */ }
+    } catch (error) {
+      if (controller.signal.reason !== "workspace-reset" && !completed) {
+        const message = error instanceof Error ? error.message : "Image generation failed.";
+        setMessages((current) => current.map((item) => item.id === loaderId
+          ? { ...item, imageProgress: undefined, imageError: message } : item));
+      }
+    } finally { busy.current = false; setSending(false); }
+    return "";
+  }
+
   async function send(text = draft, onDelta?: (text: string) => void, regenerate = false): Promise<string> {
     if (!text.trim() && !regenerate || busy.current || loading) return "";
     if (!account || !token) { setNotice("Sign in to send messages and save conversations."); return ""; }
@@ -143,8 +221,12 @@ export function useWorkspace() {
     const controller = new AbortController(); request.current = controller;
     const previous = messages;
     const question = text.trim();
-    const base = regenerate ? previous.slice(0, -1) : [...previous, { id: -1, role: "user" as const, content: question }];
-    setMessages([...base, { id: -2, role: "assistant", content: "" }]);
+    const userId = temporaryId.current--;
+    const assistantId = temporaryId.current--;
+    setMessages((current) => regenerate
+      ? current.map((message, index) => index === current.length - 1 ? { ...message, content: "" } : message)
+      : [...current, { id: userId, role: "user", content: question }, { id: assistantId, role: "assistant", content: "" }]);
+    const replyId = regenerate ? previous.at(-1)?.id : assistantId;
     setDraft("");
     let answer = "";
     let completed = false;
@@ -162,7 +244,7 @@ export function useWorkspace() {
         if (controller.signal.aborted) return;
         if (event.delta) {
           answer += event.delta; onDelta?.(event.delta);
-          setMessages([...base, { id: -2, role: "assistant", content: answer }]);
+          setMessages((current) => current.map((message) => message.id === replyId ? { ...message, content: answer } : message));
         }
         if (event.type === "tool_start") setToolStatus(`Using ${event.name?.replace(/_/g, " ")}…`);
         if (event.type === "tool_result") {
@@ -174,8 +256,10 @@ export function useWorkspace() {
           completed = true; answer = event.response ?? answer;
           const completedId = event.conversation_id;
           setActive(completedId);
-          const savedBase = regenerate ? base : [...previous, { id: event.user_message_id ?? -1, role: "user" as const, content: question }];
-          setMessages([...savedBase, { id: event.message_id, role: "assistant", content: answer }]);
+          setChatUrl(completedId);
+          setMessages((current) => current.map((message) => message.id === replyId
+            ? { ...message, id: event.message_id!, content: answer }
+            : message.id === userId && event.user_message_id ? { ...message, id: event.user_message_id } : message));
           const shownTitle = event.title || (regenerate ? undefined : fallbackConversationTitle(question));
           if (shownTitle) {
             applyConversationTitle(completedId, shownTitle);
@@ -236,6 +320,6 @@ export function useWorkspace() {
     try { await apiRequest(`/api/rag/clear?conversation_id=${active}&filename=${encodeURIComponent(filename)}`, token, { method: "DELETE" }); setDocuments((current) => current.filter((item) => item.filename !== filename)); } catch (error) { report(error); }
   }
   function switchAccount(next: string) { if (busy.current) return; reset(); setAccount(null); setConversations([]); localStorage.setItem("chatops_token", next); setToken(next); }
-  return { token, setToken, account, setAccount, conversations, active, messages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
+  return { token, setToken, account, setAccount, conversations, active, messages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, sendImage, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;
