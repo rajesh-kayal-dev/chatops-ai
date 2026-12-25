@@ -1,0 +1,292 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Download,
+  Maximize2,
+  Minimize2,
+  Share2,
+  X,
+} from "lucide-react";
+
+export type ImageModelChoice = "auto" | "gemini" | "cloudflare";
+
+export interface GeneratedImageItem {
+  id: string;
+  prompt: string;
+  provider: "gemini" | "cloudflare";
+  model: string;
+  url: string;
+  width: number;
+  height: number;
+  createdAt: string;
+}
+
+export function ImageDotGrid({
+  progress,
+  label = "Creating image",
+}: {
+  progress: number;
+  label?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+  const cols = 24;
+  const rows = 14;
+  const activeCount = Math.floor(((clamped + 4) / 100) * cols * rows);
+
+  return (
+    <div className="img-gen-progress-card" role="status" aria-live="polite">
+      <div className="img-gen-progress-label">{label}</div>
+      <div
+        className="img-gen-dot-grid"
+        style={{
+          gridTemplateColumns: `repeat(${cols}, 1fr)`,
+        }}
+        aria-hidden="true"
+      >
+        {Array.from({ length: cols * rows }).map((_, i) => {
+          const isLit = i < activeCount;
+          const waveDelay = `${(i % cols) * 35 + Math.floor(i / cols) * 20}ms`;
+          return (
+            <span
+              key={i}
+              className={`img-gen-dot ${isLit ? "is-lit" : ""}`}
+              style={{ animationDelay: waveDelay }}
+            />
+          );
+        })}
+      </div>
+      <span className="img-gen-progress-pill">{clamped}%</span>
+    </div>
+  );
+}
+
+export function ImageThumbnailCard({
+  image,
+  onOpen,
+  onShare,
+}: {
+  image: GeneratedImageItem;
+  onOpen: (image: GeneratedImageItem) => void;
+  onShare: (image: GeneratedImageItem) => void;
+}) {
+  return (
+    <div className="img-gen-thumb-wrap">
+      <button
+        type="button"
+        className="img-gen-thumb-btn"
+        onClick={() => onOpen(image)}
+        aria-label={`Open generated image: ${image.prompt}`}
+      >
+        <img src={image.url} alt={image.prompt} className="img-gen-thumb-img" />
+      </button>
+      <div className="img-gen-thumb-overlay">
+        <span className="img-gen-thumb-meta">
+          {image.provider} · {image.model}
+        </span>
+        <button
+          type="button"
+          className="img-gen-icon-pill"
+          aria-label="Share image"
+          onClick={(e) => {
+            e.stopPropagation();
+            onShare(image);
+          }}
+        >
+          <Share2 size={14} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type ZoomOption = 25 | 50 | 100 | 150 | 200 | "fit";
+const ZOOM_OPTIONS: ZoomOption[] = [25, 50, 100, 150, 200, "fit"];
+
+export function ImagePreviewPanel({
+  image,
+  onClose,
+  onToast,
+}: {
+  image: GeneratedImageItem;
+  onClose: () => void;
+  onToast: (message: string) => void;
+}) {
+  const [zoom, setZoom] = useState<ZoomOption>("fit");
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFs);
+    };
+  }, [onClose]);
+
+  async function handleDownload() {
+    try {
+      const res = await fetch(image.url);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = `chatops-image-${image.id.slice(0, 8)}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+      onToast("Image downloaded");
+    } catch {
+      window.open(image.url, "_blank", "noopener,noreferrer");
+    }
+  }
+
+  async function handleShare() {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "ChatOps Generated Image",
+          text: image.prompt,
+          url: image.url,
+        });
+        return;
+      } catch {
+        /* Fallback to clipboard below. */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(image.url);
+      onToast("Image link copied to clipboard");
+    } catch {
+      onToast("Unable to copy image link");
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (!document.fullscreenElement && panelRef.current) {
+        await panelRef.current.requestFullscreen();
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      /* Ignore fullscreen errors. */
+    }
+  }
+
+  return (
+    <aside
+      ref={panelRef}
+      className="img-preview-panel"
+      aria-label="Image viewer"
+    >
+      <header className="img-preview-header">
+        <div className="img-preview-title">
+          <strong>Image</strong>
+          <span>
+            {image.provider} · {image.model}
+          </span>
+        </div>
+
+        <div className="img-preview-controls">
+          <div className="img-zoom-wrap">
+            <button
+              type="button"
+              className="img-preview-btn"
+              onClick={() => setZoomOpen((o) => !o)}
+              aria-expanded={zoomOpen}
+            >
+              <span>{zoom === "fit" ? "Fit" : `${zoom}%`}</span>
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+            {zoomOpen && (
+              <div className="img-zoom-menu" role="menu">
+                {ZOOM_OPTIONS.map((opt) => (
+                  <button
+                    key={String(opt)}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={zoom === opt}
+                    className={`img-zoom-item ${zoom === opt ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setZoom(opt);
+                      setZoomOpen(false);
+                    }}
+                  >
+                    <span>{opt === "fit" ? "Zoom to fit" : `${opt}%`}</span>
+                    {zoom === opt && <Check size={13} aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="img-preview-btn img-preview-icon-btn"
+            aria-label="Download image"
+            title="Download"
+            onClick={() => void handleDownload()}
+          >
+            <Download size={15} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            className="img-preview-btn"
+            onClick={() => void handleShare()}
+          >
+            <Share2 size={14} aria-hidden="true" />
+            <span>Share</span>
+          </button>
+
+          <button
+            type="button"
+            className="img-preview-btn img-preview-icon-btn"
+            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => void toggleFullscreen()}
+          >
+            {fullscreen ? (
+              <Minimize2 size={15} aria-hidden="true" />
+            ) : (
+              <Maximize2 size={15} aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="img-preview-btn img-preview-icon-btn"
+            aria-label="Close image viewer"
+            title="Close"
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div className="img-preview-stage">
+        <img
+          src={image.url}
+          alt={image.prompt}
+          className={`img-preview-img ${zoom === "fit" ? "is-fit" : ""}`}
+          style={
+            zoom === "fit"
+              ? undefined
+              : { width: `${zoom}%`, maxWidth: "none", maxHeight: "none" }
+          }
+        />
+      </div>
+    </aside>
+  );
+}
