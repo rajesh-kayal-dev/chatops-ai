@@ -13,8 +13,17 @@ import { workspaceRouter } from "./modules/workspace/workspace.routes.js";
 import { errorHandler } from "./middleware/errors.js";
 
 export const app = express();
+app.set("trust proxy", 1);
+const allowedOrigins = Array.from(
+  new Set([
+    env.frontendUrl,
+    "https://chatops-ai.vercel.app",
+    "http://localhost:3000",
+    "http://localhost:5173",
+  ].filter(Boolean))
+);
 app.use(helmet());
-app.use(cors({ origin: env.frontendUrl, credentials: true }));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: "10mb" }));
 
 app.get("/", (_req, res) => res.json({ name: "ChatOps", message: "Welcome to ChatOps", version: "0.1.0" }));

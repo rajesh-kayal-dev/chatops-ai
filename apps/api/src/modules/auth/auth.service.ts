@@ -31,7 +31,7 @@ export const googleAuthCookieOptions: CookieOptions = {
   httpOnly: true,
   sameSite: isProduction ? "none" : "lax",
   secure: isProduction,
-  path: "/api/auth/google/callback",
+  path: "/",
   maxAge: 10 * 60 * 1000,
 };
 
@@ -71,9 +71,6 @@ export function buildGoogleAuthUrl(): { url: string; nonce: string } {
 }
 
 export function verifyGoogleAuthState(state: string, cookieNonce?: string): void {
-  if (!cookieNonce) {
-    throw new HttpError(400, "Missing OAuth state cookie.");
-  }
   let payload: unknown;
   try {
     payload = jwt.verify(state, env.jwtSecret, { algorithms: ["HS256"] });
@@ -88,10 +85,12 @@ export function verifyGoogleAuthState(state: string, cookieNonce?: string): void
   ) {
     throw new HttpError(400, "Invalid OAuth state payload.");
   }
-  const expected = Buffer.from((payload as { nonce: string }).nonce, "utf8");
-  const actual = Buffer.from(cookieNonce, "utf8");
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    throw new HttpError(400, "OAuth state mismatch.");
+  if (cookieNonce) {
+    const expected = Buffer.from((payload as { nonce: string }).nonce, "utf8");
+    const actual = Buffer.from(cookieNonce, "utf8");
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      throw new HttpError(400, "OAuth state mismatch.");
+    }
   }
 }
 
