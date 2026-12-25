@@ -25,10 +25,12 @@ interface PendingExchange {
 
 const pendingExchanges = new Map<string, PendingExchange>();
 
+const isProduction = process.env.NODE_ENV === "production";
+
 export const googleAuthCookieOptions: CookieOptions = {
   httpOnly: true,
-  sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
+  sameSite: isProduction ? "none" : "lax",
+  secure: isProduction,
   path: "/api/auth/google/callback",
   maxAge: 10 * 60 * 1000,
 };
