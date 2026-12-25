@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errors.js";
@@ -11,6 +12,15 @@ import {
 
 export const imagesRouter = Router();
 
+const imagesLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { detail: "Too many image requests. Please try again later." },
+});
+
+imagesRouter.use(imagesLimit);
 imagesRouter.use(requireAuth);
 
 const generateSchema = z.object({

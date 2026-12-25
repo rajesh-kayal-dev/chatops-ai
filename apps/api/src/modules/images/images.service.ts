@@ -182,7 +182,7 @@ export async function uploadImageToCloudinary(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${v}`)
     .join("&");
-  const signature = createHash("sha1")
+  const signature = createHash("sha256")
     .update(signingText + env.cloudinarySecret)
     .digest("hex");
 
@@ -190,6 +190,7 @@ export async function uploadImageToCloudinary(
   for (const [k, v] of Object.entries(params)) form.set(k, v);
   form.set("api_key", env.cloudinaryKey);
   form.set("signature", signature);
+  form.set("signature_algorithm", "sha256");
   form.set(
     "file",
     new Blob([new Uint8Array(buffer)], { type: mimeType }),
