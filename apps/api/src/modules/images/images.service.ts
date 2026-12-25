@@ -7,6 +7,52 @@ import { HttpError } from "../../middleware/errors.js";
 export type ImageModelMode = "auto" | "gemini" | "cloudflare";
 export type ImageProviderName = "gemini" | "cloudflare";
 
+/** Strip known secrets before logging or returning provider errors to the UI. */
+function redactSecrets(text: string): string {
+  let safe = text;
+  for (const secret of [
+    env.cloudinarySecret,
+    env.cloudinaryKey,
+    env.geminiApiKey,
+    env.cloudflareApiToken,
+    env.jwtSecret,
+  ]) {
+    if (secret && secret.length >= 6) safe = safe.split(secret).join("[redacted]");
+  }
+  return safe;
+}
+
+/** Extract a readable provider error message without leaking request details. */
+async function readErrorDetail(response: Response): Promise<string> {
+  try {
+    const text = await response.text();
+    let detail = text;
+    try {
+      const json = JSON.parse(text) as {
+        error?: { message?: string } | string;
+        message?: string;
+        detail?: string;
+        errors?: Array<{ message?: string }>;
+      };
+      detail =
+        (typeof json.error === "string" ? json.error : json.error?.message) ??
+        json.errors?.[0]?.message ??
+        json.detail ??
+        json.message ??
+        text;
+    } catch {
+      /* Plain-text error body. */
+    }
+    return redactSecrets(detail.replace(/\s+/g, " ").trim()).slice(0, 400);
+  } catch {
+    return "";
+  }
+}
+
+function providerErrorMessage(provider: string, status: number, detail: string): string {
+  return `${provider} request failed (HTTP ${status})${detail ? `: ${detail}` : ""}`;
+}
+
 export interface GeneratedImageResult {
   buffer: Buffer;
   mimeType: string;
@@ -62,9 +108,10 @@ const geminiProvider: ImageProvider = {
     });
 
     if (!response.ok) {
+      const detail = await readErrorDetail(response);
       throw new HttpError(
         response.status,
-        `Gemini image request failed (HTTP ${response.status}).`
+        providerErrorMessage("Gemini image", response.status, detail)
       );
     }
 
@@ -126,9 +173,10 @@ const cloudflareProvider: ImageProvider = {
     });
 
     if (!response.ok) {
+      const detail = await readErrorDetail(response);
       throw new HttpError(
         response.status,
-        `Cloudflare image request failed (HTTP ${response.status}).`
+        providerErrorMessage("Cloudflare image", response.status, detail)
       );
     }
 
@@ -175,19 +223,25 @@ export async function uploadImageToCloudinary(
     throw new HttpError(503, "Cloudinary is not configured.");
   }
   const timestamp = String(Math.floor(Date.now() / 1000));
+  // Cloudinary signed upload: ALL signed params must be present in the
+  // signature string (sorted alphabetically) AND in the submitted form.
   const folder = "chatops_generated_images";
   const publicId = `u${userId}_${imageId}`;
-  const params = { folder, overwrite: "true", public_id: publicId, timestamp };
-  const signingText = Object.entries(params)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
-    .join("&");
+  const params: Record<string, string> = {
+    folder,
+    overwrite: "true",
+    public_id: publicId,
+    timestamp,
+  };
+  const sortedKeys = Object.keys(params).sort();
+  const signingText = sortedKeys.map((k) => `${k}=${params[k]}`).join("&");
+  // Cloudinary expects: sha256(string_to_sign + api_secret) when signature_algorithm=sha256
   const signature = createHash("sha256")
     .update(signingText + env.cloudinarySecret)
     .digest("hex");
 
   const form = new FormData();
-  for (const [k, v] of Object.entries(params)) form.set(k, v);
+  for (const k of sortedKeys) form.set(k, params[k]);
   form.set("api_key", env.cloudinaryKey);
   form.set("signature", signature);
   form.set("signature_algorithm", "sha256");
@@ -202,7 +256,10 @@ export async function uploadImageToCloudinary(
     { method: "POST", body: form, signal: AbortSignal.timeout(30_000) }
   );
   if (!response.ok) {
-    throw new HttpError(502, `Cloudinary upload failed (HTTP ${response.status}).`);
+    const detail = await readErrorDetail(response);
+    const message = `Cloudinary upload failed (HTTP ${response.status})${detail ? `: ${detail}` : ""}`;
+    console.error(`[images] ${message}`);
+    throw new HttpError(502, message);
   }
   const result = (await response.json()) as {
     secure_url?: string;
@@ -225,6 +282,11 @@ export interface ImageJobEvent {
   stage?: string;
   image?: ImageRecord;
   error?: string;
+  code?: "QUOTA_LIMIT" | "IMAGE_UNAVAILABLE";
+  retryable?: boolean;
+  prompt?: string;
+  messageId?: number;
+  conversationId?: number;
 }
 
 export interface ImageJob {
@@ -284,7 +346,8 @@ async function generateWithFallback(
 export function startImageGenerationJob(
   userId: number,
   prompt: string,
-  mode: ImageModelMode
+  mode: ImageModelMode,
+  conversationId: number
 ): ImageJob {
   cleanupExpiredJobs();
   const id = randomUUID();
@@ -349,10 +412,20 @@ export function startImageGenerationJob(
       );
 
       const row = saved.rows[0];
+      const msgRes = await pool.query<{ id: number }>(
+        `INSERT INTO messages (conversation_id, role, content, kind, image_id)
+         VALUES ($1, 'assistant', $2, 'image', $3)
+         RETURNING id`,
+        [conversationId, prompt, row.id]
+      );
+      await pool.query("UPDATE conversations SET updated_at=NOW() WHERE id=$1", [conversationId]);
+
       emitJobEvent(job, {
         type: "done",
         progress: 100,
         stage: "Done",
+        conversationId,
+        messageId: msgRes.rows[0].id,
         image: {
           id: row.id,
           userId: row.user_id,
@@ -367,9 +440,43 @@ export function startImageGenerationJob(
       });
     } catch (err) {
       clearInterval(timer);
-      const message =
-        err instanceof HttpError ? err.message : "Image generation failed.";
-      emitJobEvent(job, { type: "error", error: message });
+      const raw = err instanceof Error ? err.message : String(err);
+      const full = err instanceof Error ? err.stack ?? err.message : raw;
+      console.error(`[images] job ${id} failed: ${redactSecrets(full)}`);
+
+      const status = err instanceof HttpError ? err.status : undefined;
+      const code: "QUOTA_LIMIT" | "IMAGE_UNAVAILABLE" =
+        status === 429 ? "QUOTA_LIMIT" : "IMAGE_UNAVAILABLE";
+      const friendlyMessage =
+        "The image could not be created. Try again or select a different model.";
+
+      let messageId: number | undefined;
+      try {
+        const msgRes = await pool.query<{ id: number }>(
+          `INSERT INTO messages (conversation_id, role, content, kind, metadata)
+           VALUES ($1, 'assistant', $2, 'error', $3::jsonb)
+           RETURNING id`,
+          [
+            conversationId,
+            friendlyMessage,
+            JSON.stringify({ code, retryable: true, prompt }),
+          ]
+        );
+        messageId = msgRes.rows[0].id;
+        await pool.query("UPDATE conversations SET updated_at=NOW() WHERE id=$1", [conversationId]);
+      } catch (dbErr) {
+        console.error("[images] failed to persist error message:", dbErr);
+      }
+
+      emitJobEvent(job, {
+        type: "error",
+        code,
+        error: friendlyMessage,
+        retryable: true,
+        prompt,
+        conversationId,
+        messageId,
+      });
     }
   })();
 

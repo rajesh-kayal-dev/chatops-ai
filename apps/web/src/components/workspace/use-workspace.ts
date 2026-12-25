@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ApiError, apiFetch, apiRequest, requestError } from "../../lib/api";
 import { readChatStream } from "../../lib/stream";
 import { rememberAccount } from "../../lib/accounts";
+import { chatPath, currentChatId, pushBrowserUrl, replaceBrowserUrl } from "../../lib/app-url";
+import { intendedPagePath, rememberIntendedPage, rememberLoginNotice } from "../../lib/auth";
 import type { Account, Action, Conversation, Message, Mode, Project } from "./types";
 
 const json = (body: object): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -13,8 +16,20 @@ function fallbackConversationTitle(question: string) {
   return cleaned.length <= 30 ? cleaned : `${cleaned.slice(0, 29).trimEnd()}…`;
 }
 
+function readStoredToken(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem("chatops_token") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function useWorkspace() {
-  const [token, setToken] = useState("");
+  const router = useRouter();
+  // Read the stored token synchronously so the first render already knows the
+  // session is being restored instead of flashing the logged-out workspace.
+  const [token, setToken] = useState(readStoredToken);
   const [account, setAccount] = useState<Account | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [active, setActive] = useState<number>();
@@ -24,6 +39,11 @@ export function useWorkspace() {
   const [webTools, setWebTools] = useState(false);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
+  // "loading" = restoring/verifying the stored session; the UI must not show
+  // the logged-out state until this settles. "unverified" = the token is still
+  // present but the session check failed for a non-401 reason (retryable).
+  const [sessionStatus, setSessionStatus] = useState<"loading" | "authenticated" | "anonymous" | "unverified">("loading");
+  const [sessionRetry, setSessionRetry] = useState(0);
   const [sending, setSending] = useState(false);
   const [toolStatus, setToolStatus] = useState("");
   const [actions, setActions] = useState<Action[]>([]);
@@ -32,15 +52,37 @@ export function useWorkspace() {
   const [projects, setProjects] = useState<Project[]>(defaultProjects);
   const busy = useRef(false);
   const request = useRef<AbortController | null>(null);
+  const sessionCheck = useRef<{ key: string; promise: Promise<void> } | null>(null);
+  const sessionGeneration = useRef(0);
+  const restoredChat = useRef(false);
   const [metaOwner, setMetaOwner] = useState<number | null>(null);
 
   function reset() { request.current?.abort("workspace-reset"); setMessages([]); setActive(undefined); setActions([]); setDocuments([]); setToolStatus(""); setDraft(""); }
   function signOut() {
-    reset(); localStorage.removeItem("chatops_token"); sessionStorage.removeItem("chatops_accounts");
-    setToken(""); setAccount(null); setConversations([]); setPins([]); setProjects(defaultProjects); setLoading(false);
+    sessionGeneration.current += 1;
+    sessionCheck.current = null;
+    restoredChat.current = false;
+    reset();
+    try { localStorage.removeItem("chatops_token"); } catch { /* Storage may be blocked. */ }
+    try { sessionStorage.removeItem("chatops_accounts"); } catch { /* Storage may be blocked. */ }
+    setToken(""); setAccount(null); setConversations([]); setPins([]); setProjects(defaultProjects); setLoading(false); setSessionStatus("anonymous");
+  }
+  function handleInvalidSession(message = "Your session expired. Sign in again.") {
+    const intended = intendedPagePath();
+    rememberIntendedPage(intended);
+    rememberLoginNotice(message);
+    signOut();
+    setNotice(message);
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      router.replace(`/login?next=${encodeURIComponent(intended)}`);
+    }
+  }
+  function retrySession() {
+    if (!token) return;
+    setNotice(""); setSessionStatus("loading"); setLoading(true); setSessionRetry((n) => n + 1);
   }
   function report(error: unknown) {
-    if (error instanceof ApiError && error.status === 401) { signOut(); setNotice("Your session expired. Sign in again."); }
+    if (error instanceof ApiError && error.status === 401) handleInvalidSession();
     else setNotice(requestError(error));
   }
   async function refresh(signal?: AbortSignal) {
@@ -66,30 +108,65 @@ export function useWorkspace() {
     } catch { /* Keep the visible fallback title. */ }
   }
   useEffect(() => {
-    setToken(localStorage.getItem("chatops_token") ?? ""); setLoading(false);
     const storage = (event: StorageEvent) => {
-      if (event.key === "chatops_token") { reset(); setAccount(null); setConversations([]); setToken(event.newValue ?? ""); }
+      if (event.key !== "chatops_token") return;
+      const next = event.newValue ?? "";
+      reset(); sessionGeneration.current += 1; sessionCheck.current = null; restoredChat.current = false;
+      setAccount(null); setConversations([]); setToken(next);
+      if (next) { setLoading(true); setSessionStatus("loading"); }
+      else { setLoading(false); setSessionStatus("anonymous"); }
     };
     window.addEventListener("storage", storage);
     return () => { request.current?.abort(); window.removeEventListener("storage", storage); };
   }, []);
   useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
+    if (!token) {
+      sessionGeneration.current += 1;
+      sessionCheck.current = null;
+      setLoading(false);
+      setSessionStatus("anonymous");
+      return;
+    }
+    const key = `${token}:${sessionRetry}`;
+    // React StrictMode re-runs effects in development; reuse the same /me
+    // request instead of checking the session twice on initial load.
+    if (sessionCheck.current?.key === key) return;
+    const generation = ++sessionGeneration.current;
     setLoading(true);
-    void (async () => {
+    setSessionStatus("loading");
+    const promise = (async () => {
       try {
-        const user = await apiRequest<Account>("/api/auth/me", token, { signal: controller.signal });
-        if (controller.signal.aborted) return;
+        const user = await apiRequest<Account>("/api/auth/me", token);
+        if (sessionGeneration.current !== generation) return;
         setAccount(user);
+        setSessionStatus("authenticated");
         rememberAccount(user, token);
-        const items = await apiRequest<Conversation[]>("/api/conversations", token, { signal: controller.signal });
-        if (!controller.signal.aborted) setConversations(items);
-      } catch (error) { if (!controller.signal.aborted) report(error); }
-      finally { if (!controller.signal.aborted) setLoading(false); }
+        try {
+          const items = await apiRequest<Conversation[]>("/api/conversations", token);
+          if (sessionGeneration.current !== generation) return;
+          setConversations(items);
+        } catch (error) {
+          if (sessionGeneration.current !== generation) return;
+          // Only a real 401 from the server ends the session.
+          if (error instanceof ApiError && error.status === 401) handleInvalidSession();
+          else setNotice(requestError(error));
+        }
+      } catch (error) {
+        if (sessionGeneration.current !== generation) return;
+        if (error instanceof ApiError && error.status === 401) {
+          // Real authentication rejection: clear the session and send to login.
+          handleInvalidSession();
+        } else {
+          // Network/cold-start/5xx: keep the token and account state; do not log out.
+          setSessionStatus("unverified");
+          setNotice(requestError(error));
+        }
+      } finally {
+        if (sessionGeneration.current === generation) setLoading(false);
+      }
     })();
-    return () => controller.abort();
-  }, [token]);
+    sessionCheck.current = { key, promise };
+  }, [token, sessionRetry]);
   useEffect(() => {
     if (!account) { setMetaOwner(null); return; }
     let cancelled = false;
@@ -119,9 +196,18 @@ export function useWorkspace() {
     if (account && metaOwner === account.id) sessionStorage.setItem(`chatops_workspace_${account.id}`, JSON.stringify({ pins, projects }));
   }, [pins, projects, account?.id, metaOwner]);
 
-  function newChat() { if (busy.current) return; reset(); setLoading(false); setNotice(""); }
-  async function open(id: number) {
+  function newChat() {
     if (busy.current) return;
+    reset(); setLoading(false); setNotice("");
+    if (typeof window !== "undefined" && window.location.pathname !== "/settings") {
+      pushBrowserUrl("/");
+    }
+  }
+  async function open(id: number, options: { syncUrl?: boolean } = {}) {
+    if (busy.current) return;
+    if (options.syncUrl !== false && typeof window !== "undefined" && window.location.pathname !== "/settings") {
+      pushBrowserUrl(chatPath(id));
+    }
     request.current?.abort();
     const controller = new AbortController(); request.current = controller;
     setLoading(true); setActive(id); setMessages([]); setActions([]); setDocuments([]); setNotice("");
@@ -134,6 +220,12 @@ export function useWorkspace() {
     } catch (error) { if (!controller.signal.aborted) report(error); }
     finally { if (!controller.signal.aborted) setLoading(false); }
   }
+  useEffect(() => {
+    if (sessionStatus !== "authenticated" || !token || restoredChat.current) return;
+    restoredChat.current = true;
+    const id = currentChatId();
+    if (id) void open(id, { syncUrl: false });
+  }, [sessionStatus, token, open]);
 
   async function send(text = draft, onDelta?: (text: string) => void, regenerate = false): Promise<string> {
     if (!text.trim() && !regenerate || busy.current || loading) return "";
@@ -174,6 +266,9 @@ export function useWorkspace() {
           completed = true; answer = event.response ?? answer;
           const completedId = event.conversation_id;
           setActive(completedId);
+          if (typeof window !== "undefined" && currentChatId() !== completedId) {
+            replaceBrowserUrl(chatPath(completedId));
+          }
           const savedBase = regenerate ? base : [...previous, { id: event.user_message_id ?? -1, role: "user" as const, content: question }];
           setMessages([...savedBase, { id: event.message_id, role: "assistant", content: answer }]);
           const shownTitle = event.title || (regenerate ? undefined : fallbackConversationTitle(question));
@@ -223,7 +318,7 @@ export function useWorkspace() {
     setLoading(true);
     try {
       let id = active;
-      if (!id) { const created = await apiRequest<Conversation>("/api/conversations", token, json({ title: file.name.slice(0, 255) })); id = created.id; setActive(id); await refresh(); }
+      if (!id) { const created = await apiRequest<Conversation>("/api/conversations", token, json({ title: file.name.slice(0, 255) })); id = created.id; setActive(id); if (currentChatId() !== id) replaceBrowserUrl(chatPath(id)); await refresh(); }
       const form = new FormData(); form.set("conversation_id", String(id)); form.set("file", file);
       const result = await apiRequest<{ filename: string; chunks: number; embedding_status?: string }>("/api/rag/upload", token, { method: "POST", body: form });
       setDocuments((current) => [...current.filter((item) => item.filename !== result.filename), { filename: result.filename, chunks: result.chunks }]);
@@ -236,6 +331,6 @@ export function useWorkspace() {
     try { await apiRequest(`/api/rag/clear?conversation_id=${active}&filename=${encodeURIComponent(filename)}`, token, { method: "DELETE" }); setDocuments((current) => current.filter((item) => item.filename !== filename)); } catch (error) { report(error); }
   }
   function switchAccount(next: string) { if (busy.current) return; reset(); setAccount(null); setConversations([]); localStorage.setItem("chatops_token", next); setToken(next); }
-  return { token, setToken, account, setAccount, conversations, active, messages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
+  return { token, setToken, account, setAccount, sessionStatus, retrySession, conversations, active, messages, setMessages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;

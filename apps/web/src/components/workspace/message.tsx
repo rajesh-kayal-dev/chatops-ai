@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import { apiFetch, apiRequest, requestError } from "../../lib/api";
 import type { Action, Message as ChatMessage } from "./types";
+import {
+  ImageDotGrid,
+  ImageThumbnailCard,
+  type GeneratedImageItem,
+} from "./image-generation";
 
 export function Message({
   message,
@@ -25,12 +30,18 @@ export function Message({
   last,
   regenerate,
   pending,
+  onOpenImage,
+  onShareImage,
+  onRetryImage,
 }: {
   message: ChatMessage;
   token: string;
   last: boolean;
   regenerate: () => void;
   pending: boolean;
+  onOpenImage?: (image: GeneratedImageItem) => void;
+  onShareImage?: (image: GeneratedImageItem) => void;
+  onRetryImage?: (messageId: number, prompt: string, modelOverride?: "cloudflare") => void;
 }) {
   const [status, setStatus] = useState("");
   const [copied, setCopied] = useState(false);
@@ -155,6 +166,59 @@ export function Message({
   }
 
   const isStreaming = message.role === "assistant" && pending && last;
+
+  if (message.kind === "image-loading") {
+    return (
+      <article className="chat-message assistant">
+        <ImageDotGrid
+          progress={message.progress ?? 10}
+          label={message.stage ?? "Creating image"}
+        />
+      </article>
+    );
+  }
+
+  if (message.kind === "image" && message.image) {
+    return (
+      <article className="chat-message assistant">
+        <ImageThumbnailCard
+          image={message.image}
+          onOpen={(item) => onOpenImage?.(item)}
+          onShare={(item) => onShareImage?.(item)}
+        />
+      </article>
+    );
+  }
+
+  if (message.kind === "error") {
+    const retryPrompt = message.metadata?.prompt;
+    const showRetryButtons = Boolean(retryPrompt && !message.metadata?.retried && onRetryImage);
+    return (
+      <article className="chat-message assistant is-error">
+        <div className="markdown">
+          <p>{message.content}</p>
+        </div>
+        {showRetryButtons && (
+          <div className="image-error-actions" style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+            <button
+              type="button"
+              className="topbar-login"
+              onClick={() => onRetryImage!(message.id, retryPrompt!)}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              className="topbar-signup"
+              onClick={() => onRetryImage!(message.id, retryPrompt!, "cloudflare")}
+            >
+              Use Cloudflare
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  }
 
   return (
     <article

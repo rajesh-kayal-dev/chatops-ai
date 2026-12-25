@@ -133,7 +133,7 @@ export function Sidebar({
   }
 
   function copyPublicLink(chatId: number) {
-    const url = `${window.location.origin}/?chat=${chatId}`;
+    const url = `${window.location.origin}/chat/${chatId}`;
     void navigator.clipboard?.writeText(url);
     setLinkToast(url);
     window.setTimeout(() => setLinkToast(null), 5000);
@@ -462,6 +462,33 @@ export function Sidebar({
           <LayoutGrid size={17} aria-hidden="true" />
           <span>Plugins</span>
         </button>
+        <a
+          id="nav-library"
+          href="/library"
+          aria-label="Library"
+          data-nav="library"
+          className="nav-item"
+          onClick={() => {
+            if (window.matchMedia("(max-width: 900px)").matches) close();
+          }}
+        >
+          <svg
+            width={17}
+            height={17}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+            <circle cx="9" cy="9" r="2" />
+            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+          </svg>
+          <span>Library</span>
+        </a>
         {w.account && (
           <button
             id="nav-inbox"
@@ -517,14 +544,14 @@ export function Sidebar({
               <Plus size={14} aria-hidden="true" />
             </button>
           </summary>
-          {!w.account ? (
+          {w.sessionStatus === "anonymous" ? (
             <p className="sidebar-auth-hint">
               <button type="button" className="inline-auth-link" onClick={onOpenAuth}>
                 Log in
               </button>{" "}
               to use projects.
             </p>
-          ) : (
+          ) : !w.account ? null : (
             w.projects.map((project) => {
               const ProjectIcon = getProjectIcon(project.iconId);
               const isProjMenuOpen = openProjectMenu?.projectId === project.id;
@@ -587,8 +614,10 @@ export function Sidebar({
             <span>Recents</span>
             <ChevronDown size={12} aria-hidden="true" />
           </summary>
-          {w.loading && !w.account ? (
+          {w.sessionStatus === "loading" && !w.account ? (
             <p>Loading workspace…</p>
+          ) : w.sessionStatus === "unverified" && !w.account ? (
+            <p>Could not verify your session yet.</p>
           ) : !w.account ? (
             <p className="sidebar-auth-hint">
               <button type="button" className="inline-auth-link" onClick={onOpenAuth}>
