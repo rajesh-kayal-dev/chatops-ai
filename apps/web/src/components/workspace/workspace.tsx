@@ -88,6 +88,14 @@ export function Workspace() {
   const end = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
+  }, []);
+
   const handleSend = useCallback(
     async (
       text?: string,
@@ -158,14 +166,6 @@ export function Workspace() {
     },
     [generateImage, imageModelChoice, showToast, w]
   );
-
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
-  }, []);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
