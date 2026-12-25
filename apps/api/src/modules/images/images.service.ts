@@ -235,8 +235,8 @@ export async function uploadImageToCloudinary(
   };
   const sortedKeys = Object.keys(params).sort();
   const signingText = sortedKeys.map((k) => `${k}=${params[k]}`).join("&");
-  // Cloudinary expects: sha1(string_to_sign + api_secret)
-  const signature = createHash("sha1")
+  // Cloudinary expects: sha256(string_to_sign + api_secret) when signature_algorithm=sha256
+  const signature = createHash("sha256")
     .update(signingText + env.cloudinarySecret)
     .digest("hex");
 
@@ -244,6 +244,7 @@ export async function uploadImageToCloudinary(
   for (const k of sortedKeys) form.set(k, params[k]);
   form.set("api_key", env.cloudinaryKey);
   form.set("signature", signature);
+  form.set("signature_algorithm", "sha256");
   form.set(
     "file",
     new Blob([new Uint8Array(buffer)], { type: mimeType }),
@@ -447,7 +448,7 @@ export function startImageGenerationJob(
       const code: "QUOTA_LIMIT" | "IMAGE_UNAVAILABLE" =
         status === 429 ? "QUOTA_LIMIT" : "IMAGE_UNAVAILABLE";
       const friendlyMessage =
-        "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.";
+        "The image could not be created. Try again or select a different model.";
 
       let messageId: number | undefined;
       try {

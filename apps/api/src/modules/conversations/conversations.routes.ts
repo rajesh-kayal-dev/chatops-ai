@@ -1,10 +1,19 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { pool } from "../../database/pool.js";
 import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
 import { waitForConversationTitleJob } from "./conversation-title.js";
 
 export const conversationsRouter = Router();
+const conversationsLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { detail: "Too many conversation requests. Please try again later." },
+});
+conversationsRouter.use(conversationsLimit);
 conversationsRouter.use(requireAuth);
 conversationsRouter.param("id", (req, _res, next) => {
   z.coerce.number().int().positive().parse(req.params.id);
