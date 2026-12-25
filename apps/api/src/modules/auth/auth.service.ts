@@ -55,7 +55,7 @@ export function buildGoogleAuthUrl(): { url: string; nonce: string } {
   );
   const params = new URLSearchParams({
     client_id: env.googleClientId,
-    redirect_uri: env.googleAuthRedirectUri,
+    redirect_uri: env.googleLoginRedirectUri,
     response_type: "code",
     scope: "openid email profile",
     access_type: "online",
@@ -105,7 +105,7 @@ export async function authenticateWithGoogleCode(code: string): Promise<string> 
       code,
       client_id: env.googleClientId,
       client_secret: env.googleClientSecret,
-      redirect_uri: env.googleAuthRedirectUri,
+      redirect_uri: env.googleLoginRedirectUri,
       grant_type: "authorization_code",
     }),
     signal: AbortSignal.timeout(15_000),

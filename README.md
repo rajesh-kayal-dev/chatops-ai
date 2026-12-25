@@ -181,8 +181,8 @@ The API loads `.env` from the repo root. The web app reads `NEXT_PUBLIC_API_URL`
 | `DUFFEL_ACCESS_TOKEN` | No | Flight search token | empty |
 | `GOOGLE_CLIENT_ID` | No | Google OAuth client ID for sign-in and integrations | empty |
 | `GOOGLE_CLIENT_SECRET` | No | Google OAuth client secret | empty |
-| `GOOGLE_REDIRECT_URI` | No | Google integration callback URL | `http://localhost:8000/api/integrations/google/callback` |
-| `GOOGLE_AUTH_REDIRECT_URI` | No | Google sign-in callback URL | `http://localhost:8000/api/auth/google/callback` |
+| `GOOGLE_REDIRECT_URI` | No | Google integration callback URL (Gmail, Calendar, Drive) | `http://localhost:8000/api/integrations/google/callback` |
+| `GOOGLE_LOGIN_REDIRECT_URI` | No | Google sign-in callback URL (falls back to `GOOGLE_AUTH_REDIRECT_URI`) | `http://localhost:8000/api/auth/google/callback` |
 | `OAUTH_ENCRYPTION_KEY` | No | Key material for encrypting stored OAuth tokens and provider keys. Set a unique value in production. | empty |
 | `CLOUDINARY_CLOUD_NAME` | No | Cloudinary cloud name for avatar uploads | empty |
 | `CLOUDINARY_API_KEY` | No | Cloudinary API key | empty |
