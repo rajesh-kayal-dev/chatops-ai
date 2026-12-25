@@ -30,6 +30,13 @@ import { Suggestions } from "./suggestions";
 import { SnowfallBackground } from "./snowfall-background";
 import { SantaShowcase } from "./santa-popup";
 import { usePwaInstall } from "../pwa/pwa-manager";
+import {
+  ImageDotGrid,
+  ImagePreviewPanel,
+  ImageThumbnailCard,
+  type GeneratedImageItem,
+  type ImageModelChoice,
+} from "./image-generation";
 
 const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
   about: {
@@ -66,6 +73,10 @@ export function Workspace() {
   const [chatAgentMode, setChatAgentMode] = useState<AgentMode>("chat");
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [generateImage, setGenerateImage] = useState(false);
+  const [imageModelChoice] = useState<ImageModelChoice>("auto");
+  const [imageProgress, setImageProgress] = useState<{ prompt: string; progress: number; stage: string } | null>(null);
+  const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
+  const [previewImage, setPreviewImage] = useState<GeneratedImageItem | null>(null);
   const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
   const [addModelOpen, setAddModelOpen] = useState(false);
   const [customModels, setCustomModels] = useState<CustomModelRecord[]>([]);
@@ -76,6 +87,73 @@ export function Workspace() {
   const { installed: pwaInstalled, promptInstall } = usePwaInstall();
   const end = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  const handleSend = useCallback(
+    async (text?: string, files?: File[], regenerate?: boolean) => {
+      const prompt = (text ?? w.draft).trim();
+      if (!generateImage || regenerate || !prompt) {
+        await w.send(text, files, regenerate);
+        return;
+      }
+      if (!w.token) {
+        setAuthModalMode("login");
+        return;
+      }
+      w.setDraft("");
+      setImageProgress({ prompt, progress: 8, stage: "Creating image" });
+      try {
+        const res = await apiRequest<{ jobId: string }>("/api/images/generate", w.token, {
+          method: "POST",
+          body: JSON.stringify({ prompt, model: imageModelChoice }),
+        });
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+        const sseRes = await fetch(`${baseUrl}/api/images/jobs/${encodeURIComponent(res.jobId)}/events`, {
+          headers: { Authorization: `Bearer ${w.token}` },
+        });
+        if (!sseRes.ok || !sseRes.body) {
+          throw new Error("Could not connect to image progress stream.");
+        }
+        const reader = sseRes.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() ?? "";
+          for (const chunk of parts) {
+            const dataLine = chunk.split("\n").find((l) => l.startsWith("data: "));
+            if (!dataLine) continue;
+            const payload = JSON.parse(dataLine.slice(6)) as {
+              type: "progress" | "done" | "error";
+              progress?: number;
+              stage?: string;
+              image?: GeneratedImageItem;
+              error?: string;
+            };
+            if (payload.type === "progress") {
+              setImageProgress({
+                prompt,
+                progress: payload.progress ?? 10,
+                stage: payload.stage ?? "Creating image",
+              });
+            } else if (payload.type === "done" && payload.image) {
+              setImageProgress(null);
+              setGeneratedImages((prev) => [...prev, payload.image!]);
+            } else if (payload.type === "error") {
+              setImageProgress(null);
+              showToast(payload.error ?? "Image generation failed.");
+            }
+          }
+        }
+      } catch (err) {
+        setImageProgress(null);
+        showToast(requestError(err));
+      }
+    },
+    [generateImage, imageModelChoice, showToast, w]
+  );
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -460,7 +538,7 @@ export function Workspace() {
                         documents={w.documents}
                         onUpload={w.upload}
                         onClearDocument={w.clearDocument}
-                        onSend={w.send}
+                        onSend={handleSend}
                         onStop={w.stop}
                         chatAgentMode={chatAgentMode}
                         onSelectChatMode={() => setChatAgentMode("chat")}
@@ -551,6 +629,27 @@ export function Workspace() {
                         token={w.token}
                       />
                     ))}
+                    {generatedImages.map((img) => (
+                      <ImageThumbnailCard
+                        key={img.id}
+                        image={img}
+                        onOpen={(item) => setPreviewImage(item)}
+                        onShare={(item) => {
+                          if (navigator.share) {
+                            void navigator.share({ title: "ChatOps Image", url: item.url });
+                          } else {
+                            void navigator.clipboard?.writeText(item.url);
+                            showToast("Image link copied");
+                          }
+                        }}
+                      />
+                    ))}
+                    {imageProgress && (
+                      <ImageDotGrid
+                        progress={imageProgress.progress}
+                        label={imageProgress.stage}
+                      />
+                    )}
                     <div ref={end} />
                   </div>
 
@@ -582,7 +681,7 @@ export function Workspace() {
                       documents={w.documents}
                       onUpload={w.upload}
                       onClearDocument={w.clearDocument}
-                      onSend={w.send}
+                      onSend={handleSend}
                       onStop={w.stop}
                       chatAgentMode={chatAgentMode}
                       onSelectChatMode={() => setChatAgentMode("chat")}
@@ -881,6 +980,13 @@ export function Workspace() {
             </div>
           </section>
         </div>
+      )}
+      {previewImage && (
+        <ImagePreviewPanel
+          image={previewImage}
+          onClose={() => setPreviewImage(null)}
+          onToast={showToast}
+        />
       )}
       <AddModelModal
         open={addModelOpen}
