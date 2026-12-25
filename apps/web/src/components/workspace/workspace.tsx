@@ -97,19 +97,14 @@ export function Workspace() {
   }, []);
 
   const handleSend = useCallback(
-    async (
-      text?: string,
-      onToken?: (chunk: string) => void,
-      regenerate?: boolean
-    ) => {
+    async (text?: string): Promise<string> => {
       const prompt = (text ?? w.draft).trim();
-      if (!generateImage || regenerate || !prompt) {
-        await w.send(text, onToken, regenerate);
-        return;
+      if (!generateImage || !prompt) {
+        return await w.send(text);
       }
       if (!w.token) {
         setAuthModalMode("login");
-        return;
+        return "";
       }
       w.setDraft("");
       setImageProgress({ prompt, progress: 8, stage: "Creating image" });
@@ -163,6 +158,7 @@ export function Workspace() {
         setImageProgress(null);
         showToast(requestError(err));
       }
+      return "";
     },
     [generateImage, imageModelChoice, showToast, w]
   );
