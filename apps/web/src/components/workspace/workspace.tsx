@@ -38,9 +38,7 @@ import { SnowfallBackground } from "./snowfall-background";
 import { SantaShowcase } from "./santa-popup";
 import { usePwaInstall } from "../pwa/pwa-manager";
 import {
-  ImageDotGrid,
   ImagePreviewPanel,
-  ImageThumbnailCard,
   type GeneratedImageItem,
   type ImageModelChoice,
   type ImageModelsConfig,
@@ -89,9 +87,6 @@ export function Workspace() {
   const [generateImage, setGenerateImage] = useState(false);
   const [imageModelChoice, setImageModelChoice] = useState<ImageModelChoice>("auto");
   const [imageModels, setImageModels] = useState<ImageModelsConfig | null>(null);
-  const [imageProgress, setImageProgress] = useState<{ prompt: string; progress: number; stage: string } | null>(null);
-  const [imageError, setImageError] = useState<string | null>(null);
-  const [generatedImages, setGeneratedImages] = useState<GeneratedImageItem[]>([]);
   const [previewImage, setPreviewImage] = useState<GeneratedImageItem | null>(null);
   const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
   const [addModelOpen, setAddModelOpen] = useState(false);
@@ -187,7 +182,7 @@ export function Workspace() {
           { headers: { Authorization: `Bearer ${w.token}` }, credentials: "include" }
         );
         if (!sseRes.ok || !sseRes.body) {
-          throw new Error("Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.");
+          throw new Error("The image could not be created. Try again or select a different model.");
         }
         const reader = sseRes.body.getReader();
         const decoder = new TextDecoder();
@@ -217,10 +212,10 @@ export function Workspace() {
                 prev.map((m) =>
                   m.id === loaderId
                     ? {
-                        ...m,
-                        progress: payload.progress ?? 10,
-                        stage: payload.stage ?? "Creating image",
-                      }
+                      ...m,
+                      progress: payload.progress ?? 10,
+                      stage: payload.stage ?? "Creating image",
+                    }
                     : m
                 )
               );
@@ -251,18 +246,18 @@ export function Workspace() {
                 prev.map((m) =>
                   m.id === loaderId
                     ? {
-                        id: payload.messageId ?? loaderId,
-                        role: "assistant",
-                        content:
-                          payload.error ??
-                          "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.",
-                        kind: "error",
-                        metadata: {
-                          code: payload.code ?? "IMAGE_UNAVAILABLE",
-                          retryable: payload.retryable ?? true,
-                          prompt: payload.prompt ?? prompt,
-                        },
-                      }
+                      id: payload.messageId ?? loaderId,
+                      role: "assistant",
+                      content:
+                        payload.error ??
+                        "The image could not be created. Try again or select a different model.",
+                      kind: "error",
+                      metadata: {
+                        code: payload.code ?? "IMAGE_UNAVAILABLE",
+                        retryable: payload.retryable ?? true,
+                        prompt: payload.prompt ?? prompt,
+                      },
+                    }
                     : m
                 )
               );
@@ -274,17 +269,17 @@ export function Workspace() {
           prev.map((m) =>
             m.id === loaderId
               ? {
-                  ...m,
-                  role: "assistant",
-                  content:
-                    "Image abhi nahi ban paayi. Dobara try karein ya dusra model chunein.",
-                  kind: "error",
-                  metadata: {
-                    code: "IMAGE_UNAVAILABLE",
-                    retryable: true,
-                    prompt,
-                  },
-                }
+                ...m,
+                role: "assistant",
+                content:
+                  "The image could not be created. Try again or select a different model.",
+                kind: "error",
+                metadata: {
+                  code: "IMAGE_UNAVAILABLE",
+                  retryable: true,
+                  prompt,
+                },
+              }
               : m
           )
         );
@@ -891,32 +886,6 @@ export function Workspace() {
                         token={w.token}
                       />
                     ))}
-                    {generatedImages.map((img) => (
-                      <ImageThumbnailCard
-                        key={img.id}
-                        image={img}
-                        onOpen={(item) => setPreviewImage(item)}
-                        onShare={(item) => {
-                          if (navigator.share) {
-                            void navigator.share({ title: "ChatOps Image", url: item.url });
-                          } else {
-                            void navigator.clipboard?.writeText(item.url);
-                            showToast("Image link copied");
-                          }
-                        }}
-                      />
-                    ))}
-                    {imageProgress && (
-                      <ImageDotGrid
-                        progress={imageProgress.progress}
-                        label={imageProgress.stage}
-                      />
-                    )}
-                    {imageError && (
-                      <p className="workspace-notice image-gen-error" role="alert">
-                        {imageError}
-                      </p>
-                    )}
                     <div ref={end} />
                   </div>
 
