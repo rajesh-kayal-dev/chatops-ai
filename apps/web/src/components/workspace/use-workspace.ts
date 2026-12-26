@@ -331,6 +331,6 @@ export function useWorkspace() {
     try { await apiRequest(`/api/rag/clear?conversation_id=${active}&filename=${encodeURIComponent(filename)}`, token, { method: "DELETE" }); setDocuments((current) => current.filter((item) => item.filename !== filename)); } catch (error) { report(error); }
   }
   function switchAccount(next: string) { if (busy.current) return; reset(); setAccount(null); setConversations([]); localStorage.setItem("chatops_token", next); setToken(next); }
-  return { token, setToken, account, setAccount, sessionStatus, retrySession, conversations, active, messages, setMessages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
+  return { token, setToken, account, setAccount, sessionStatus, retrySession, conversations, active, setActive, refresh, applyConversationTitle, messages, setMessages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => request.current?.abort() };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;

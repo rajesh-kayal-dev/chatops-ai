@@ -23,7 +23,7 @@ import {
 } from "./capabilities-footer";
 import { Overlay } from "./overlay";
 import { apiRequest, requestError } from "../../lib/api";
-import { chatIdFromHref, pushBrowserUrl, replaceBrowserUrl } from "../../lib/app-url";
+import { chatIdFromHref, chatPath, currentChatId, pushBrowserUrl, replaceBrowserUrl } from "../../lib/app-url";
 import {
   clearIntendedPage,
   exchangeGoogleCode,
@@ -98,8 +98,6 @@ export function Workspace() {
   const { installed: pwaInstalled, promptInstall } = usePwaInstall();
   const end = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
-  const [draggingChatId, setDraggingChatId] = useState<number | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -158,7 +156,8 @@ export function Workspace() {
       prompt: string,
       model: ImageModelChoice,
       loaderId: number,
-      retryErrorMessageId?: number
+      retryErrorMessageId?: number,
+      userTempId?: number
     ): Promise<void> => {
       try {
         const res = await apiRequest<{
@@ -166,6 +165,7 @@ export function Workspace() {
           conversationId: number;
           title: string;
           userMessageId: number;
+          userCreatedAt?: string;
         }>("/api/images/generate", w.token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -176,7 +176,24 @@ export function Workspace() {
           }),
         });
 
-        // Conversation created/updated on server with title = res.title
+        w.setActive(res.conversationId);
+        if (typeof window !== "undefined" && currentChatId() !== res.conversationId) {
+          replaceBrowserUrl(chatPath(res.conversationId));
+        }
+        w.applyConversationTitle(res.conversationId, res.title);
+        if (userTempId) {
+          w.setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userTempId
+                ? {
+                  ...m,
+                  id: res.userMessageId,
+                  ...(res.userCreatedAt ? { created_at: res.userCreatedAt } : {}),
+                }
+                : m
+            )
+          );
+        }
 
         const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
         const sseRes = await fetch(
@@ -316,14 +333,14 @@ export function Workspace() {
         {
           id: loaderId,
           role: "assistant",
-          content: "",
+          content: prompt,
           kind: "image-loading",
           progress: 8,
           stage: "Creating image",
           created_at: new Date().toISOString(),
         },
       ]);
-      await runImageGeneration(prompt, imageModelChoice, loaderId);
+      await runImageGeneration(prompt, imageModelChoice, loaderId, undefined, userMsgId);
       return "";
     },
     [generateImage, imageModelChoice, runImageGeneration, w]
@@ -347,7 +364,7 @@ export function Workspace() {
         {
           id: loaderId,
           role: "assistant",
-          content: "",
+          content: prompt,
           kind: "image-loading",
           progress: 8,
           stage: "Creating image",

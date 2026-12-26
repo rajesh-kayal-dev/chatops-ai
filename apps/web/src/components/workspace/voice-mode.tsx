@@ -1,8 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../../lib/api";
 
 type VoiceState = "idle" | "listening" | "thinking" | "speaking" | "muted";
+
+const VOICE_LANGUAGES = [
+  { code: "auto", label: "Auto" },
+  { code: "en-IN", label: "English (India)" },
+  { code: "en-US", label: "English (US)" },
+  { code: "hi-IN", label: "Hindi" },
+  { code: "bn-IN", label: "Bengali" },
+  { code: "mr-IN", label: "Marathi" },
+  { code: "gu-IN", label: "Gujarati" },
+  { code: "te-IN", label: "Telugu" },
+  { code: "ta-IN", label: "Tamil" },
+  { code: "kn-IN", label: "Kannada" },
+  { code: "as-IN", label: "Assamese" },
+  { code: "ne-NP", label: "Nepali" },
+  { code: "bho-IN", label: "Bhojpuri" },
+] as const;
 
 interface GlobePoint {
   x: number;
@@ -61,6 +78,15 @@ export function VoiceMode({
   const [title, setTitle] = useState("Ready to talk");
   const [subtitle, setSubtitle] = useState("Tap the orb or microphone to begin");
   const [authAlert, setAuthAlert] = useState("");
+  const [textDraft, setTextDraft] = useState("");
+  const [language, setLanguage] = useState<string>(() => {
+    if (typeof window === "undefined") return "auto";
+    try {
+      return localStorage.getItem("chatops_voice_lang") ?? "auto";
+    } catch {
+      return "auto";
+    }
+  });
 
   const globePoints = useMemo(() => createGlobePoints(420), []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -96,8 +122,13 @@ export function VoiceMode({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const freqDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
 
   const releaseAudio = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -422,6 +453,13 @@ export function VoiceMode({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open, closeVoiceMode]);
 
+  useEffect(() => {
+    if (open && !mutedRef.current) {
+      void startListeningSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   function speakVoiceReply(customLine?: string) {
     if (voiceState === "speaking" && !customLine) {
       stopSpeech();
@@ -469,6 +507,40 @@ export function VoiceMode({
       }
     };
 
+    if (token) {
+      void apiFetch("/api/voice/tts", token, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: line.slice(0, 500), voice_name: "Aoede" }),
+      })
+        .then((res) => res.blob())
+        .then((blob) => {
+          if (!openRef.current || stateRef.current !== "speaking") return;
+          const url = URL.createObjectURL(blob);
+          const player = new Audio(url);
+          player.onended = () => {
+            URL.revokeObjectURL(url);
+            finishSpeaking();
+          };
+          player.onerror = () => {
+            URL.revokeObjectURL(url);
+            finishSpeaking();
+          };
+          void player.play().catch(finishSpeaking);
+        })
+        .catch(() => {
+          if ("speechSynthesis" in window && typeof window.SpeechSynthesisUtterance !== "undefined") {
+            const utterance = new window.SpeechSynthesisUtterance(line);
+            utterance.onend = finishSpeaking;
+            utterance.onerror = finishSpeaking;
+            window.speechSynthesis.speak(utterance);
+          } else {
+            finishSpeaking();
+          }
+        });
+      return;
+    }
+
     if ("speechSynthesis" in window && typeof window.SpeechSynthesisUtterance !== "undefined") {
       try {
         const utterance = new window.SpeechSynthesisUtterance(line);
@@ -493,6 +565,8 @@ export function VoiceMode({
     }
     setAuthAlert("");
     stopSpeech();
+    activeRef.current = true;
+    mutedRef.current = false;
     setConversationActive(true);
     setMuted(false);
     setVoiceState("listening");
@@ -544,14 +618,18 @@ export function VoiceMode({
         })();
         rec.continuous = true;
         rec.interimResults = true;
-        rec.lang = "en-US";
+        rec.lang = language === "auto" ? "en-IN" : language;
         rec.onresult = (event) => {
           const result = event.results[event.results.length - 1];
           const text = result?.[0]?.transcript?.trim() ?? "";
-          if (text && stateRef.current === "listening") {
-            setSubtitle(text);
+          if (!text || stateRef.current !== "listening") return;
+          setSubtitle(text);
+          if (debounceTimerRef.current !== null) {
+            window.clearTimeout(debounceTimerRef.current);
           }
-          if (result?.isFinal && text) {
+          const sendNow = () => {
+            debounceTimerRef.current = null;
+            if (!openRef.current || stateRef.current !== "listening") return;
             setVoiceState("thinking");
             setTitle("Thinking…");
             setSubtitle(text);
@@ -562,6 +640,11 @@ export function VoiceMode({
                 );
               }
             });
+          };
+          if (result?.isFinal) {
+            sendNow();
+          } else {
+            debounceTimerRef.current = window.setTimeout(sendNow, 1000);
           }
         };
         rec.onerror = () => {
@@ -591,9 +674,6 @@ export function VoiceMode({
   }
 
   if (!open) return null;
-
-  const isTalkingActive =
-    conversationActive || voiceState === "listening" || voiceState === "thinking";
 
   return (
     <div
@@ -689,6 +769,93 @@ export function VoiceMode({
           )}
         </div>
 
+        <div
+          style={{
+            position: "absolute",
+            top: "18px",
+            right: "20px",
+            zIndex: 10,
+          }}
+        >
+          <select
+            aria-label="Voice language"
+            value={language}
+            onChange={(e) => {
+              const next = e.target.value;
+              setLanguage(next);
+              try {
+                localStorage.setItem("chatops_voice_lang", next);
+                const prev = JSON.parse(localStorage.getItem("chatops_languages") ?? "{}") as Record<string, string>;
+                localStorage.setItem("chatops_languages", JSON.stringify({ ...prev, chat: next }));
+              } catch {
+                /* Ignore */
+              }
+            }}
+            style={{
+              background: "var(--surface, #1a1d28)",
+              color: "var(--text-primary, #f5f5f5)",
+              border: "1px solid var(--border, #2b2f3c)",
+              borderRadius: "8px",
+              padding: "6px 10px",
+              fontSize: "12.5px",
+              cursor: "pointer",
+            }}
+          >
+            {VOICE_LANGUAGES.map((lang) => (
+              <option key={lang.code} value={lang.code}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const q = textDraft.trim();
+            if (!q) return;
+            setTextDraft("");
+            setVoiceState("thinking");
+            setTitle("Thinking…");
+            const reply = await onSend(q);
+            if (reply) {
+              speakVoiceReply(reply);
+            } else {
+              setVoiceState("listening");
+            }
+          }}
+          style={{
+            display: "flex",
+            gap: "8px",
+            width: "min(420px, 90vw)",
+            marginBottom: "14px",
+          }}
+        >
+          <input
+            type="text"
+            value={textDraft}
+            onChange={(e) => setTextDraft(e.target.value)}
+            placeholder="Type a message…"
+            aria-label="Type a message in voice mode"
+            style={{
+              flex: 1,
+              background: "var(--surface, #1a1d28)",
+              color: "var(--text-primary, #f5f5f5)",
+              border: "1px solid var(--border, #2b2f3c)",
+              borderRadius: "10px",
+              padding: "9px 12px",
+              fontSize: "13.5px",
+            }}
+          />
+          <button
+            type="submit"
+            className="topbar-login"
+            style={{ borderRadius: "10px", padding: "0 14px" }}
+          >
+            Send
+          </button>
+        </form>
+
         <div className="voice-dock" role="toolbar" aria-label="Voice mode controls">
           <button
             type="button"
@@ -750,75 +917,6 @@ export function VoiceMode({
               <path d="M17 16.95A7 7 0 0 1 5 11v-1m14 0v1a7 7 0 0 1-.11 1.23" />
               <line x1="12" y1="18" x2="12" y2="21" />
               <line x1="9" y1="21" x2="15" y2="21" />
-            </svg>
-          </button>
-
-          <button
-            ref={talkBtnRef}
-            type="button"
-            className="voice-dock-btn voice-dock-primary"
-            id="voice-talk-btn"
-            aria-label={isTalkingActive ? "Pause conversation" : "Start conversation"}
-            aria-pressed={isTalkingActive}
-            data-tooltip={isTalkingActive ? "Pause (Space)" : "Start (Space)"}
-            onClick={() => {
-              if (isTalkingActive) pauseListeningSession();
-              else void startListeningSession();
-            }}
-          >
-            <svg
-              className="voice-icon voice-icon-wave"
-              viewBox="0 0 24 24"
-              width="22"
-              height="22"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <line x1="5" y1="10" x2="5" y2="14" />
-              <line x1="9" y1="6.5" x2="9" y2="17.5" />
-              <line x1="13" y1="4.5" x2="13" y2="19.5" />
-              <line x1="17" y1="7.5" x2="17" y2="16.5" />
-              <line x1="21" y1="10.5" x2="21" y2="13.5" />
-            </svg>
-            <svg
-              className="voice-icon voice-icon-pause"
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <rect x="6.5" y="5.5" width="4" height="13" rx="1.4" />
-              <rect x="13.5" y="5.5" width="4" height="13" rx="1.4" />
-            </svg>
-          </button>
-
-          <button
-            type="button"
-            className="voice-dock-btn"
-            id="voice-speak-btn"
-            aria-label={voiceState === "speaking" ? "Stop speaking" : "Speak reply"}
-            aria-pressed={voiceState === "speaking"}
-            data-tooltip={voiceState === "speaking" ? "Stop reply" : "Speak reply"}
-            onClick={() => speakVoiceReply()}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="19"
-              height="19"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polygon points="11 5 6 9 2.5 9 2.5 15 6 15 11 19 11 5" />
-              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-              <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
             </svg>
           </button>
 

@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { useClickOutside } from "../../lib/use-click-outside";
+import { imageDownloadFilename } from "../../lib/image-filename";
+import { useSmoothProgress } from "../../lib/use-smooth-progress";
 
 export type ImageModelChoice = "auto" | "gemini" | "cloudflare";
 
@@ -34,11 +36,14 @@ export interface GeneratedImageItem {
 export function ImageDotGrid({
   progress,
   label = "Creating image",
+  prompt,
 }: {
   progress: number;
   label?: string;
+  prompt?: string;
 }) {
-  const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+  const isDone = progress >= 100;
+  const clamped = useSmoothProgress(progress, isDone);
   const cols = 24;
   const rows = 14;
   const activeCount = Math.floor(((clamped + 4) / 100) * cols * rows);
@@ -78,6 +83,22 @@ export function ImageDotGrid({
           style={{ width: `${clamped}%` }}
         />
       </div>
+      {prompt && (
+        <p
+          className="img-gen-progress-caption"
+          title={prompt}
+          style={{
+            margin: "8px 0 0",
+            fontSize: "12px",
+            color: "var(--muted-foreground)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {prompt}
+        </p>
+      )}
     </div>
   );
 }
@@ -164,7 +185,7 @@ export function ImagePreviewPanel({
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = objUrl;
-      a.download = `chatops-image-${image.id.slice(0, 8)}.png`;
+      a.download = imageDownloadFilename(image.prompt);
       document.body.appendChild(a);
       a.click();
       a.remove();

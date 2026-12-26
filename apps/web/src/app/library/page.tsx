@@ -77,10 +77,11 @@ export default function LibraryPage() {
               gap: "16px",
             }}
           >
-            {images.map((img) => (
+            {images.map((img, index) => (
               <button
                 key={img.id}
                 type="button"
+                className="library-card-fade"
                 onClick={() => setPreviewImage(img)}
                 style={{
                   textAlign: "left",
@@ -89,6 +90,9 @@ export default function LibraryPage() {
                   borderRadius: "12px",
                   padding: "10px",
                   cursor: "pointer",
+                  opacity: 0,
+                  animation: "libraryFadeIn 320ms ease forwards",
+                  animationDelay: `${Math.min(index * 40, 400)}ms`,
                 }}
               >
                 <img
@@ -139,6 +143,7 @@ export default function LibraryPage() {
           {toast}
         </div>
       )}
+      <style>{`@keyframes libraryFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }`}</style>
     </main>
   );
 }
