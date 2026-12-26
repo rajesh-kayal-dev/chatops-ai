@@ -6,38 +6,49 @@
 
 **A self-hosted AI workspace for chat, tools, documents, projects, and voice.**
 
-[Report a bug](https://github.com/rajesh-kayal-dev/chatops-ai/issues) | [Contributing](CONTRIBUTING.md) | [Security](SECURITY.md)
+[![CI](https://github.com/rajesh-kayal-dev/ChatOps-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/rajesh-kayal-dev/ChatOps-AI/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[Live demo](https://chatops-ai.vercel.app/) · [Repository](https://github.com/rajesh-kayal-dev/ChatOps-AI)
+
+<img src="docs/video/chatops-readme-preview.gif" alt="ChatOps streaming a reply and opening the model menu" width="800" />
+
+[Watch the demo video](docs/video/chatops-demo-preview.mp4)
 
 </div>
 
-## Table of Contents
-
-- [Overview](#overview)
-- [Screenshots](#screenshots)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [API Reference](#api-reference)
-- [Project Structure](#project-structure)
-- [Security](#security)
-- [Testing](#testing)
-- [Roadmap](#roadmap)
-- [Author](#author)
-- [License](#license)
-
 ## Overview
 
-**Problem:** Chat, code, documents, and connected tools are often split across separate tabs.
+ChatOps brings chat, documents, and connected tools into one workspace, built with Next.js, Express, and PostgreSQL. AI features run on Google Gemini.
 
-**Solution:** ChatOps combines a Next.js web app with an Express and PostgreSQL API in one monorepo. It supports streaming chat, agent tools, document search, voice input and output, conversation projects, and workspace settings.
+## Features
 
-**Who it is for:** Developers and users who want a local or self-hosted AI workspace with control over their data and API keys.
+| Module | What the user can do |
+| --- | --- |
+| Authentication | Register and sign in with email and password, use Google sign-in when configured, and manage profile details and avatars. |
+| Chat | Send messages, stream replies, switch between `DeepThink`, `Quick Answer`, and `Balanced` modes, stop a reply, regenerate the latest reply, and give thumbs up or down feedback. |
+| Dynamic titles | New conversations get an async 2-4 word title from Gemini when available, with a 30-character fallback. |
+| Agents and tools | Use Gemini function calling with optional web search, movie lookups, travel searches, and Google Gmail, Calendar, and Drive tools. Write actions require confirmation. |
+| Conversations | Pin, rename, move to a project, archive, delete, and search conversations. |
+| Projects | Create and edit projects with an icon, color, memory mode, and assigned chats. |
+| Documents | Upload PDF, TXT, CSV, MD, JSON, or LOG files, extract text, create chunks and embeddings, and query them in chat when Gemini is configured. |
+| Voice | Record voice input, transcribe speech to text, and read assistant messages with text-to-speech when Gemini is configured. |
+| Plugins | View available plugins and connect Google integrations. The Google flow uses OAuth when configured. |
+| API keys | Create, regenerate, and revoke workspace API keys with optional expiry. Secrets are shown once and stored as hashes. |
+| Custom provider keys | Verify and store personal API keys for Gemini, OpenAI, or Anthropic. Chat replies use the server's configured Gemini model. |
+| Inbox and settings | Read workspace inbox items, choose a theme, manage notification preferences, and choose response languages. |
+| Admin | View user counts and block, unblock, or delete regular users from `/admin` with an admin account. |
+| Image generation | Generate images in chat using Gemini or Cloudflare when configured. |
+| PWA | Install the web app from supported browsers using the included manifest and service worker. |
+
+AI and third-party features need their own credentials.
 
 ## Screenshots
 
-These screenshots were captured from the running app using a local test database and fake demo data.
+Captured from a local test database with demo data.
+
+<details>
+<summary><b>View screenshots</b></summary>
 
 ### Desktop (1440x900)
 
@@ -57,26 +68,9 @@ These screenshots were captured from the running app using a local test database
 
 <img src="docs/screenshots/mobile-chat.png" alt="Mobile chat view" width="260" />
 
-## Features
+</details>
 
-| Module | What the user can do |
-| --- | --- |
-| Authentication | Register and sign in with email and password, use Google sign-in when configured, and manage profile details and avatars. |
-| Chat | Send messages, stream replies, switch between `DeepThink`, `Quick Answer`, and `Balanced` modes, stop a reply, regenerate the latest reply, and give thumbs up or down feedback. |
-| Dynamic titles | New conversations get an async 2-4 word title from Gemini when available, with a 30-character fallback. |
-| Agents and tools | Use Gemini function calling with optional web search, movie lookups, travel searches, and Google Gmail, Calendar, and Drive tools. Write actions require confirmation. |
-| Conversations | Pin, rename, move to a project, archive, delete, and search conversations. |
-| Projects | Create and edit projects with an icon, color, memory mode, and assigned chats. |
-| Documents | Upload PDF, TXT, CSV, MD, JSON, or LOG files, extract text, create chunks and embeddings, and query them in chat when Gemini is configured. |
-| Voice | Record voice input, transcribe speech to text, and read assistant messages with text-to-speech when Gemini is configured. |
-| Plugins | View available plugins and connect Google integrations. The Google flow uses OAuth when configured. |
-| API keys | Create, regenerate, and revoke workspace API keys with optional expiry. Secrets are shown once and stored as hashes. |
-| Custom provider keys | Verify and store personal API keys for Gemini, OpenAI, or Anthropic. Chat replies use the server's configured Gemini model. |
-| Inbox and settings | Read workspace inbox items, choose a theme, manage notification preferences, and choose response languages. |
-| Admin | View user counts and block, unblock, or delete regular users from `/admin` with an admin account. |
-| PWA | Install the web app from supported browsers using the included manifest and service worker. |
-
-## Tech Stack
+## Tech stack
 
 | Layer | Tools |
 | --- | --- |
@@ -88,110 +82,55 @@ These screenshots were captured from the running app using a local test database
 | Files and MCP | Multer 2.0.2, `pdf-parse` 2.4.5, `@modelcontextprotocol/sdk` 1.32.3 (local stdio server) |
 | Monorepo and tests | pnpm 10.15.1, Turborepo 2.5.6, Playwright 1.66.1, Node test runner |
 
-## Architecture
+## Quick start
 
-```text
-Browser
-  |
-  v
-apps/web (Next.js 15, React 19)
-  |  REST and SSE requests with a bearer token
-  v
-apps/api (Express 5)
-  |-- Auth, conversations, chat, workspace, RAG, voice, integrations, admin
-  |-- Agent tool loop and provider adapters in packages/ai-core
-  |-- MCP stdio server at apps/api/src/mcp.ts
-  v
-PostgreSQL 14+ (migrations in apps/api/src/database/migrations)
-```
-
-- `apps/web` renders the workspace UI, admin page, settings, projects, plugins, API key management, and PWA files.
-- `apps/api` owns authentication, data access, validation, AI calls, tool execution, file processing, and database migrations.
-- `packages/ai-core` wraps Gemini request, streaming, and error handling.
-- The optional `003_vector.optional.sql` migration adds a `vector(768)` column and HNSW index when pgvector is available. The migration runner skips it unless `--vector` is passed.
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 24 (`nvm use` reads `.nvmrc`)
-- pnpm 10.15.1 (`corepack enable`)
-- PostgreSQL 14 or newer, or Docker for the bundled PostgreSQL service
-- A Gemini API key for chat, titles, voice, and embeddings
-
-### Installation
+You need Node.js 24, pnpm 10.15.1, Docker (or PostgreSQL 14+), and a Gemini API key.
 
 ```bash
-git clone git@github.com:rajesh-kayal-dev/chatops-ai.git
-cd chatops-ai
+git clone https://github.com/rajesh-kayal-dev/ChatOps-AI.git
+cd ChatOps-AI
+corepack enable
 pnpm install
-cp .env.example .env
+cp .env.example .env    # PowerShell: Copy-Item .env.example .env
 ```
 
-On Windows PowerShell, copy the env file with:
+In `.env`, set:
 
-```powershell
-Copy-Item .env.example .env
-```
+- `APP_SECRET_KEY`: a random string of at least 32 characters
+- `GEMINI_API_KEY`: your Gemini key
 
-Start the local PostgreSQL service if you do not already have one:
+Then start the database and the app:
 
 ```bash
 docker compose up -d
-```
-
-Then edit `.env` and set `APP_SECRET_KEY` (at least 32 characters), your database connection, `POSTGRES_PASSWORD` for the bundled Docker database, and `GEMINI_API_KEY`. Run migrations and start both apps:
-
-```bash
 pnpm --filter @chatops/api db:migrate
 pnpm dev
 ```
 
-- Web app: `http://localhost:3000`
-- API server: `http://localhost:8000`
-- API health check: `http://localhost:8000/api/health`
-- Admin page: `http://localhost:3000/admin` (requires a user with the `ADMIN` role)
+Open `http://localhost:3000`. The API runs on port `8000`. The sample database password is for local use only.
 
-The bundled Docker service reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `POSTGRES_PORT` from `.env`. `POSTGRES_PASSWORD` is required; the sample values use port `5433`, database `chatops`, user `postgres`, and password `8001`. Change these values for anything other than local development.
+Using your own PostgreSQL, or enabling optional integrations? See [Configuration](docs/CONFIGURATION.md).
 
-The API loads `.env` from the repo root. The web app reads `NEXT_PUBLIC_API_URL` from the environment where the web command starts; if unset, it uses `http://localhost:8000`. Export it in that environment if your API runs elsewhere.
+## Architecture
 
-## Environment Variables
+```mermaid
+flowchart LR
+    Web[Next.js web app] -->|REST and SSE| API[Express API]
+    API --> DB[(PostgreSQL)]
+    API --> AI[Google Gemini]
+    API --> Tools[External tools]
+```
 
-| Variable | Required | Description | Example or default |
-| --- | --- | --- | --- |
-| `PORT` | No | API server port | `8000` |
-| `POSTGRES_USER` | No | PostgreSQL user for the bundled Docker service | `postgres` |
-| `POSTGRES_PASSWORD` | Yes for Docker | PostgreSQL password for the bundled Docker service; change for anything beyond local development | `8001` |
-| `POSTGRES_DB` | No | Database name for the bundled Docker service | `chatops` |
-| `POSTGRES_PORT` | No | Host port exposed by the bundled Docker service | `5433` |
-| `DATABASE_URL` | Yes | PostgreSQL connection string | `postgresql://postgres:8001@localhost:5433/chatops` |
-| `APP_SECRET_KEY` | Yes | Secret used to sign JWTs. Must be at least 32 characters and not a placeholder. | generate a random 32+ character value |
-| `JWT_EXPIRES_IN` | No | JWT lifetime | `30d` |
-| `FRONTEND_URL` | Yes | Allowed web origin for CORS and OAuth redirects | `http://localhost:3000` |
-| `NEXT_PUBLIC_API_URL` | Yes | API base URL used by the web app | `http://localhost:8000` |
-| `GEMINI_API_KEY` | Yes for AI features | Google Gemini API key | your Gemini key |
-| `GEMINI_MODEL` | No | Primary Gemini model | `gemini-2.5-flash` |
-| `GEMINI_FALLBACK_MODEL` | No | Optional fallback Gemini model | empty |
-| `GEMINI_STT_MODEL` | No | Speech-to-text model | `gemini-2.5-flash` |
-| `GEMINI_TTS_MODEL` | No | Text-to-speech model | `gemini-2.5-flash-preview-tts` |
-| `GEMINI_EMBEDDING_MODEL` | No | Embedding model for document search | `gemini-embedding-001` |
-| `TAVILY_API_KEY` | No | Live web search key | empty |
-| `TMDB_API_TOKEN` | No | Movie search token | empty |
-| `DUFFEL_ACCESS_TOKEN` | No | Flight search token | empty |
-| `GOOGLE_CLIENT_ID` | No | Google OAuth client ID for sign-in and integrations | empty |
-| `GOOGLE_CLIENT_SECRET` | No | Google OAuth client secret | empty |
-| `GOOGLE_REDIRECT_URI` | No | Google integration callback URL (Gmail, Calendar, Drive) | `http://localhost:8000/api/integrations/google/callback` |
-| `GOOGLE_LOGIN_REDIRECT_URI` | No | Google sign-in callback URL (falls back to `GOOGLE_AUTH_REDIRECT_URI`) | `http://localhost:8000/api/auth/google/callback` |
-| `OAUTH_ENCRYPTION_KEY` | No | Key material for encrypting stored OAuth tokens and provider keys. Set a unique value in production. | empty |
-| `CLOUDINARY_CLOUD_NAME` | No | Cloudinary cloud name for avatar uploads | empty |
-| `CLOUDINARY_API_KEY` | No | Cloudinary API key | empty |
-| `CLOUDINARY_API_SECRET` | No | Cloudinary API secret | empty |
-| `CLOUDINARY_UPLOAD_FOLDER` | No | Cloudinary folder for avatars | `chatops_avatars` |
+- `apps/web`: workspace UI, settings, admin page, and PWA files
+- `apps/api`: auth, data access, AI calls, tool execution, and file processing
+- `packages/ai-core`: Gemini requests, streaming, and error handling
 
-## API Reference
+## API reference
 
-All protected routes expect `Authorization: Bearer <token>` from `POST /api/auth/login` or Google sign-in. The Google integration callback uses a short-lived state cookie instead of a bearer token.
+Protected routes use a bearer token.
+
+<details>
+<summary><b>View endpoints</b></summary>
 
 | Group | Method and path | Auth | Description |
 | --- | --- | --- | --- |
@@ -216,7 +155,12 @@ All protected routes expect `Authorization: Bearer <token>` from `POST /api/auth
 | Integrations | `GET /api/integrations/google/callback`, `GET /api/integrations/capabilities` | Mixed | OAuth callback and configured-capability check. |
 | Admin | `GET /api/admin/dashboard`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `DELETE /api/admin/users/:id` | Admin bearer | View metrics and manage regular users. |
 
-## Project Structure
+</details>
+
+## Project structure
+
+<details>
+<summary><b>View folder tree</b></summary>
 
 ```text
 chatops/
@@ -235,6 +179,8 @@ chatops/
 └── .env.example                # Sample environment variables
 ```
 
+</details>
+
 ## Security
 
 - Passwords are hashed with `bcryptjs` at cost 12.
@@ -244,8 +190,6 @@ chatops/
 - Stored OAuth tokens and custom provider keys are encrypted with AES-256-GCM using `OAUTH_ENCRYPTION_KEY` or a key derived from `APP_SECRET_KEY`.
 - Workspace API keys are stored as SHA-256 hashes. The secret value is returned only once at creation or regeneration.
 - Upload limits apply to documents, avatars, and audio. File types and sizes are validated.
-
-Please report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Testing
 
@@ -265,20 +209,20 @@ pnpm typecheck
 
 API integration tests read `DATABASE_URL` from `.env` and create and drop their own test schema. They never use existing application rows.
 
-## Roadmap
+## Current limitations
 
-- [ ] Connect API key authentication to public API endpoints.
-- [ ] Wire OAuth connect flows for the remaining plugin cards.
-- [ ] Add production deployment configuration and a live demo URL.
+- Personal Gemini, OpenAI, and Anthropic keys can be saved, but chat replies still use the server's Gemini model.
+- Workspace API keys do not yet authenticate public API endpoints.
+- Some plugin cards cannot connect yet.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## Author
 
-**Rajesh Kayal**
-
-- GitHub: [rajesh-kayal-dev](https://github.com/rajesh-kayal-dev)
-- LinkedIn: [rajesh110](https://www.linkedin.com/in/rajesh110/)
-- Email: [rajeshkayal33@gmail.com](mailto:rajeshkayal33@gmail.com)
+**Rajesh Kayal**: [GitHub](https://github.com/rajesh-kayal-dev) · [LinkedIn](https://www.linkedin.com/in/rajesh110/) · [Email](mailto:rajeshkayal33@gmail.com)
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+[MIT](LICENSE)
