@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useClickOutside } from "../../lib/use-click-outside";
 import { UserAvatar } from "./user-avatar";
 import {
   Archive,
@@ -91,6 +92,12 @@ export function Sidebar({
     left: number;
   } | null>(null);
   const [pinnedProjectIds, setPinnedProjectIds] = useState<string[]>([]);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [draggingChatId, setDraggingChatId] = useState<number | null>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const closeAccountMenu = useCallback(() => setAccountMenuOpen(false), []);
+
+  useClickOutside(accountMenuRef, accountMenuOpen, closeAccountMenu);
 
   useEffect(() => {
     if (!openProjectMenu) return;
@@ -103,6 +110,7 @@ export function Sidebar({
         setOpenProjectMenu(null);
       }
     };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpenProjectMenu(null);
     };
@@ -208,10 +216,16 @@ export function Sidebar({
     const isPinned = w.pins.includes(chat.id);
     const isMenuOpen = openMenu?.chatId === chat.id;
     const isEditing = editingChatId === chat.id;
+    const isDragging = draggingChatId === chat.id;
     return (
       <div
-        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}`}
+        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}${isDragging ? " is-dragging" : ""}`}
         key={chat.id}
+        onDragStart={(e) => {
+          e.dataTransfer?.setData("text/plain", String(chat.id));
+          setDraggingChatId(chat.id);
+        }}
+        onDragEnd={() => setDraggingChatId(null)}
       >
         {isEditing ? (
           <input
@@ -642,20 +656,66 @@ export function Sidebar({
       </div>
 
       {w.account ? (
-        <details className="account-menu sidebar-account">
-          <summary>
-            <UserAvatar
-              src={w.account.avatar_url}
-              name={w.account.name}
-              className="avatar"
-            />
-            <div className="account-identity">
-              <strong>{w.account.name}</strong>
-              <small>· Free</small>
+        <div
+          ref={accountMenuRef}
+          className="account-menu sidebar-account"
+          style={{ position: "relative" }}
+        >
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen((open) => !open)}
+            aria-expanded={accountMenuOpen}
+            aria-haspopup="menu"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              width: "100%",
+              padding: "6px 8px",
+              borderRadius: "10px",
+              border: "none",
+              background: "transparent",
+              color: "inherit",
+              cursor: "pointer",
+              textAlign: "left",
+            }}
+          >
+            <span
+              style={{
+                width: "28px",
+                height: "28px",
+                minWidth: "28px",
+                borderRadius: "9999px",
+                overflow: "hidden",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <UserAvatar
+                src={w.account.avatar_url}
+                name={w.account.name}
+                className="avatar"
+              />
+            </span>
+            <div className="account-identity" style={{ display: "flex", alignItems: "center", gap: "4px", minWidth: 0, flex: 1 }}>
+              <strong style={{ fontSize: "13px", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {w.account.name}
+              </strong>
+              <small style={{ fontSize: "11px", opacity: 0.7, whiteSpace: "nowrap" }}>· Free</small>
             </div>
-            <ChevronUp size={13} aria-hidden="true" />
-          </summary>
-          <div className="account-popover">
+            <ChevronUp
+              size={13}
+              aria-hidden="true"
+              style={{
+                transform: accountMenuOpen ? "rotate(180deg)" : "none",
+                transition: "transform 150ms ease",
+              }}
+            />
+          </button>
+          {accountMenuOpen && (
+          <div className="account-popover" role="menu">
             <p className="account-popover-email">{w.account.email}</p>
             <button
               type="button"
@@ -760,7 +820,8 @@ export function Sidebar({
               </span>
             </button>
           </div>
-        </details>
+          )}
+        </div>
       ) : (
         <div className="guest-promo">
           <strong>Unlock more with ChatOps</strong>

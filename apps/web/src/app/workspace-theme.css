@@ -140,7 +140,7 @@ a { color: inherit; }
 .workspace-sidebar .sidebar-account { position: relative; margin-top: auto; flex-shrink: 0; }
 .workspace-sidebar .sidebar-account > summary { min-width: 220px; padding: 8px 6px; border: 0; background: transparent; border-radius: 8px; }
 .workspace-sidebar .sidebar-account > summary:hover { background: var(--surface); }
-.workspace-sidebar .sidebar-account .avatar { background: #c85f27; color: #ffffff; }
+.workspace-sidebar .sidebar-account .avatar { width: 28px; height: 28px; font-size: 11px; background: #c85f27; color: #ffffff; }
 .workspace-sidebar .sidebar-account .account-identity { display: flex; align-items: baseline; gap: 4px; min-width: 0; flex: 1; }
 .workspace-sidebar .sidebar-account strong { color: var(--text-primary); }
 .workspace-sidebar .sidebar-account small { color: var(--text-muted); font-size: 11px; }
@@ -1390,6 +1390,24 @@ a { color: inherit; }
 .tpl-code-pre.is-wrap {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.chat-message,
+.chat-message .markdown {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chat-message .markdown,
+.tpl-code-block {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 /* Dark theme syntax colors */
 .tok-keyword { color: #d19a66; }

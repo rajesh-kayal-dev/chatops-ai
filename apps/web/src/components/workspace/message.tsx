@@ -92,24 +92,27 @@ export function Message({
       return;
     }
     try {
-      setStatus("Preparing speech…");
-      const response = await apiFetch("/api/voice/tts", token, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: message.content.slice(0, 4000) }),
-      });
-      const url = URL.createObjectURL(await response.blob());
-      audioUrl.current = url;
+      let url = audioUrl.current;
+      if (!url) {
+        const response = await apiFetch("/api/voice/tts", token, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: message.content.slice(0, 4000),
+            voice_name: "Aoede",
+          }),
+        });
+        url = URL.createObjectURL(await response.blob());
+        audioUrl.current = url;
+      }
       const player = new Audio(url);
       audio.current = player;
       setSpeaking(true);
       player.onended = () => {
-        URL.revokeObjectURL(url);
         audio.current = null;
         setSpeaking(false);
       };
       player.onerror = () => {
-        URL.revokeObjectURL(url);
         setSpeaking(false);
         setStatus("Audio playback failed.");
       };
@@ -173,6 +176,7 @@ export function Message({
         <ImageDotGrid
           progress={message.progress ?? 10}
           label={message.stage ?? "Creating image"}
+          prompt={message.metadata?.prompt ?? (message.content || undefined)}
         />
       </article>
     );
