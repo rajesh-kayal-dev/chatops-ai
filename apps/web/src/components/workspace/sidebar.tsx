@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { useClickOutside } from "../../lib/use-click-outside";
 import { UserAvatar } from "./user-avatar";
 import {
@@ -15,7 +15,10 @@ import {
   Download,
   ExternalLink,
   FolderInput,
+  FolderMinus,
+  GripVertical,
   LayoutGrid,
+  Library,
   LogOut,
   MessageSquarePlus,
   Pencil,
@@ -34,6 +37,39 @@ import { getProjectIcon } from "./create-project-modal";
 import type { InfoModalType } from "./capabilities-footer";
 import type { WorkspaceState } from "./use-workspace";
 import type { Conversation, Project } from "./types";
+
+const EXPANDED_PROJECTS_STORAGE_KEY = "chatops_expanded_project_ids";
+const PROJECT_CHAT_PREVIEW_LIMIT = 5;
+
+type ChatDragPayload = {
+  id: number;
+  projectId: string | null;
+  groupKey: string;
+};
+type RowDropIndicator = {
+  groupKey: string;
+  chatId: number;
+  position: "before" | "after";
+};
+
+function applySavedOrder(chats: Conversation[], orderedIds: number[] | undefined): Conversation[] {
+  if (!orderedIds?.length) return chats;
+  const byId = new Map(chats.map((chat) => [chat.id, chat]));
+  const ordered: Conversation[] = [];
+  const seen = new Set<number>();
+  for (const id of orderedIds) {
+    const chat = byId.get(id);
+    if (!chat || seen.has(id)) continue;
+    ordered.push(chat);
+    seen.add(id);
+  }
+  for (const chat of chats) {
+    if (seen.has(chat.id)) continue;
+    ordered.push(chat);
+    seen.add(chat.id);
+  }
+  return ordered;
+}
 
 interface SidebarProps {
   state: WorkspaceState;
@@ -93,11 +129,48 @@ export function Sidebar({
   } | null>(null);
   const [pinnedProjectIds, setPinnedProjectIds] = useState<string[]>([]);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [draggingChatId, setDraggingChatId] = useState<number | null>(null);
+  const [expandedProjectIds, setExpandedProjectIds] = useState<string[]>([]);
+  const [expandedProjectsHydrated, setExpandedProjectsHydrated] = useState(false);
+  const [showAllProjectChats, setShowAllProjectChats] = useState<string[]>([]);
+  const [draggingChat, setDraggingChat] = useState<ChatDragPayload | null>(null);
+  const [rowDropIndicator, setRowDropIndicator] = useState<RowDropIndicator | null>(null);
+  const [dragOverProjectId, setDragOverProjectId] = useState<string | null>(null);
+  const [recentsDragOver, setRecentsDragOver] = useState(false);
+  const [moveToast, setMoveToast] = useState<{
+    message: string;
+    undo?: { chatId: number; projectId: string | null };
+  } | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const moveToastTimerRef = useRef<number | null>(null);
+  const draggingChatRef = useRef<ChatDragPayload | null>(null);
   const closeAccountMenu = useCallback(() => setAccountMenuOpen(false), []);
 
   useClickOutside(accountMenuRef, accountMenuOpen, closeAccountMenu);
+
+  useEffect(() => {
+    try {
+      const stored: unknown = JSON.parse(window.localStorage.getItem(EXPANDED_PROJECTS_STORAGE_KEY) ?? "[]");
+      if (Array.isArray(stored)) {
+        setExpandedProjectIds(stored.filter((id): id is string => typeof id === "string"));
+      }
+    } catch {
+      /* Ignore corrupt or unavailable storage. */
+    }
+    setExpandedProjectsHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!expandedProjectsHydrated) return;
+    try {
+      window.localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify(expandedProjectIds));
+    } catch {
+      /* Storage may be blocked. */
+    }
+  }, [expandedProjectIds, expandedProjectsHydrated]);
+
+  useEffect(() => () => {
+    if (moveToastTimerRef.current !== null) window.clearTimeout(moveToastTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!openProjectMenu) return;
@@ -182,6 +255,20 @@ export function Sidebar({
     w.setPins((items) =>
       isPinned ? items.filter((id) => id !== chatId) : [chatId, ...items]
     );
+    const pinnedOrder = w.orderByGroup.pinned ?? [];
+    if (isPinned) {
+      if (pinnedOrder.includes(chatId)) {
+        w.setChatOrderGroup(
+          "pinned",
+          pinnedOrder.filter((id) => id !== chatId)
+        );
+      }
+    } else {
+      w.setChatOrderGroup("pinned", [
+        chatId,
+        ...pinnedOrder.filter((id) => id !== chatId),
+      ]);
+    }
     if (w.token) {
       void apiRequest(`/api/workspace/pins/${chatId}`, w.token, {
         method: isPinned ? "DELETE" : "POST",
@@ -189,44 +276,326 @@ export function Sidebar({
     }
   };
 
-  const moveToProject = (chatId: number, projectId: string) => {
-    w.setProjects((items) =>
-      items.map((p) => {
-        const nextChats = [
-          ...p.chat_ids.filter((value) => value !== chatId),
-          ...(p.id === projectId ? [chatId] : []),
-        ];
-        if (w.token && /^[0-9a-f-]{36}$/i.test(p.id)) {
-          void apiRequest(`/api/workspace/projects/${p.id}`, w.token, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_ids: nextChats }),
-          }).catch(() => undefined);
-        }
-        return { ...p, chat_ids: nextChats };
-      })
+  const showMoveToast = (next: {
+    message: string;
+    undo?: { chatId: number; projectId: string | null };
+  }) => {
+    if (moveToastTimerRef.current !== null) window.clearTimeout(moveToastTimerRef.current);
+    setMoveToast(next);
+    moveToastTimerRef.current = window.setTimeout(() => {
+      setMoveToast(null);
+      moveToastTimerRef.current = null;
+    }, next.undo ? 6500 : 3500);
+  };
+
+  const expandProject = (projectId: string) => {
+    setExpandedProjectIds((current) =>
+      current.includes(projectId) ? current : [...current, projectId]
     );
+  };
+
+  const toggleProjectExpanded = (projectId: string) => {
+    setExpandedProjectIds((current) =>
+      current.includes(projectId)
+        ? current.filter((id) => id !== projectId)
+        : [...current, projectId]
+    );
+  };
+
+  const moveChatToProject = async (chatId: number, projectId: string | null) => {
+    const chat = w.conversations.find((item) => item.id === chatId);
+    const previousProjectId = chat?.projectId ?? null;
+    if (!chat || previousProjectId === projectId) return;
+    if (projectId) expandProject(projectId);
+    const result = await w.moveConversationToProject(chatId, projectId);
+    if (result.stale) return;
+    if (!result.ok) {
+      showMoveToast({ message: "Couldn't move chat. Reverted." });
+      return;
+    }
+    const previousProject = previousProjectId
+      ? w.projects.find((project) => project.id === previousProjectId)
+      : null;
+    const targetProject = projectId
+      ? w.projects.find((project) => project.id === projectId)
+      : null;
+    const message = targetProject
+      ? `Moved to ${targetProject.name}`
+      : previousProject
+        ? `Removed from ${previousProject.name}`
+        : "Moved to Recents";
+    const fallbackNotice = result.fallback
+      ? " · Saved locally (server sync unavailable)"
+      : "";
+    showMoveToast({
+      message: `${message}${fallbackNotice}`,
+      undo: { chatId, projectId: previousProjectId },
+    });
+  };
+
+  const undoMove = async () => {
+    const undo = moveToast?.undo;
+    if (!undo) return;
+    if (moveToastTimerRef.current !== null) {
+      window.clearTimeout(moveToastTimerRef.current);
+      moveToastTimerRef.current = null;
+    }
+    setMoveToast(null);
+    if (undo.projectId) expandProject(undo.projectId);
+    const result = await w.moveConversationToProject(undo.chatId, undo.projectId);
+    if (result.stale) return;
+    if (result.ok) {
+      showMoveToast({
+        message: result.fallback
+          ? "Move undone · Saved locally (server sync unavailable)"
+          : "Move undone",
+      });
+    } else {
+      showMoveToast({ message: "Couldn't undo move. Reverted." });
+    }
+  };
+
+  const clearDragState = () => {
+    draggingChatRef.current = null;
+    setDraggingChat(null);
+    setRowDropIndicator(null);
+    setDragOverProjectId(null);
+    setRecentsDragOver(false);
+  };
+
+  const draggedChatIdFromEvent = (event: DragEvent<HTMLElement>) => {
+    const raw =
+      event.dataTransfer.getData("application/x-chatops-chat-id") ||
+      event.dataTransfer.getData("text/plain");
+    const parsed = Number(raw);
+    return raw.trim() && Number.isInteger(parsed) ? parsed : null;
+  };
+
+  const startChatDrag = (
+    event: DragEvent<HTMLDivElement>,
+    chat: Conversation,
+    groupKey: string
+  ) => {
+    if (editingChatId === chat.id) {
+      event.preventDefault();
+      return;
+    }
+    setOpenMenu(null);
+    setOpenProjectMenu(null);
+    const nextDrag = { id: chat.id, projectId: chat.projectId, groupKey };
+    draggingChatRef.current = nextDrag;
+    setDraggingChat(nextDrag);
+    setRowDropIndicator(null);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-chatops-chat-id", String(chat.id));
+    event.dataTransfer.setData("application/x-chatops-source-group", groupKey);
+    event.dataTransfer.setData("text/plain", String(chat.id));
+    const ghost = document.createElement("div");
+    ghost.className = "chat-drag-ghost";
+    ghost.textContent = chat.title;
+    ghost.style.width = `${Math.max(150, Math.min(220, event.currentTarget.offsetWidth))}px`;
+    document.body.appendChild(ghost);
+    event.dataTransfer.setDragImage(ghost, 18, 18);
+    window.setTimeout(() => ghost.remove(), 0);
+  };
+
+  const groupChatsFor = (groupKey: string): Conversation[] => {
+    if (groupKey === "pinned") {
+      return applySavedOrder(
+        w.conversations.filter((chat) => w.pins.includes(chat.id)),
+        w.orderByGroup.pinned
+      );
+    }
+    if (groupKey === "recents") {
+      return applySavedOrder(
+        w.conversations.filter(
+          (chat) =>
+            !chat.projectId &&
+            !w.pins.includes(chat.id) &&
+            !archivedIds.includes(chat.id)
+        ),
+        w.orderByGroup.recents
+      );
+    }
+    if (groupKey.startsWith("project:")) {
+      const projectId = groupKey.slice("project:".length);
+      return applySavedOrder(
+        w.conversations.filter(
+          (chat) =>
+            chat.projectId === projectId && !archivedIds.includes(chat.id)
+        ),
+        w.orderByGroup[groupKey]
+      );
+    }
+    return [];
+  };
+
+  const handleRowDragOver = (
+    event: DragEvent<HTMLDivElement>,
+    chat: Conversation,
+    groupKey: string
+  ) => {
+    const drag = draggingChatRef.current ?? draggingChat;
+    if (!drag || drag.groupKey !== groupKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    if (drag.id === chat.id) {
+      setRowDropIndicator((current) =>
+        current && current.groupKey === groupKey ? null : current
+      );
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const position: "before" | "after" =
+      event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    setRowDropIndicator((current) =>
+      current &&
+      current.groupKey === groupKey &&
+      current.chatId === chat.id &&
+      current.position === position
+        ? current
+        : { groupKey, chatId: chat.id, position }
+    );
+    if (dragOverProjectId) setDragOverProjectId(null);
+    if (recentsDragOver) setRecentsDragOver(false);
+  };
+
+  const handleRowDragLeave = (
+    event: DragEvent<HTMLDivElement>,
+    chat: Conversation,
+    groupKey: string
+  ) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setRowDropIndicator((current) =>
+      current && current.groupKey === groupKey && current.chatId === chat.id
+        ? null
+        : current
+    );
+  };
+
+  const handleRowDrop = (
+    event: DragEvent<HTMLDivElement>,
+    chat: Conversation,
+    groupKey: string
+  ) => {
+    const drag = draggingChatRef.current ?? draggingChat;
+    if (!drag || drag.groupKey !== groupKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (drag.id === chat.id) {
+      clearDragState();
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const pointerPosition: "before" | "after" =
+      event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    const position =
+      rowDropIndicator &&
+      rowDropIndicator.groupKey === groupKey &&
+      rowDropIndicator.chatId === chat.id
+        ? rowDropIndicator.position
+        : pointerPosition;
+    const orderedIds = groupChatsFor(groupKey)
+      .map((item) => item.id)
+      .filter((id) => id !== drag.id);
+    const targetIndex = orderedIds.indexOf(chat.id);
+    clearDragState();
+    if (targetIndex === -1) return;
+    orderedIds.splice(targetIndex + (position === "after" ? 1 : 0), 0, drag.id);
+    w.setChatOrderGroup(groupKey, orderedIds);
+  };
+
+  const handleProjectDragOver = (event: DragEvent<HTMLElement>, projectId: string) => {
+    const drag = draggingChat ?? draggingChatRef.current;
+    if (!drag || drag.projectId === projectId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (dragOverProjectId !== projectId) setDragOverProjectId(projectId);
+    if (recentsDragOver) setRecentsDragOver(false);
+  };
+
+  const handleProjectDragLeave = (event: DragEvent<HTMLElement>, projectId: string) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setDragOverProjectId((current) => (current === projectId ? null : current));
+  };
+
+  const handleProjectDrop = (event: DragEvent<HTMLElement>, projectId: string) => {
+    const drag = draggingChat ?? draggingChatRef.current;
+    if (!drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const chatId = draggedChatIdFromEvent(event) ?? drag.id;
+    clearDragState();
+    if (drag.projectId === projectId) return;
+    const chat = w.conversations.find((item) => item.id === chatId);
+    if (chat && chat.projectId === projectId) return;
+    void moveChatToProject(chatId, projectId);
+  };
+
+  const handleRecentsDragOver = (event: DragEvent<HTMLElement>) => {
+    const drag = draggingChat ?? draggingChatRef.current;
+    if (!drag?.projectId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (!recentsDragOver) setRecentsDragOver(true);
+    if (dragOverProjectId) setDragOverProjectId(null);
+  };
+
+  const handleRecentsDragLeave = (event: DragEvent<HTMLElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setRecentsDragOver(false);
+  };
+
+  const handleRecentsDrop = (event: DragEvent<HTMLElement>) => {
+    const drag = draggingChat ?? draggingChatRef.current;
+    if (!drag?.projectId) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const chatId = draggedChatIdFromEvent(event) ?? drag.id;
+    clearDragState();
+    void moveChatToProject(chatId, null);
   };
 
   const activeMenuChat = openMenu
     ? w.conversations.find((c) => c.id === openMenu.chatId) ?? null
     : null;
 
-  const row = (chat: Conversation) => {
+  const row = (
+    chat: Conversation,
+    options: { inProject?: boolean; groupKey: string }
+  ) => {
     const isPinned = w.pins.includes(chat.id);
     const isMenuOpen = openMenu?.chatId === chat.id;
     const isEditing = editingChatId === chat.id;
-    const isDragging = draggingChatId === chat.id;
+    const isDragging = draggingChat?.id === chat.id;
+    const dropPosition =
+      rowDropIndicator &&
+      rowDropIndicator.groupKey === options.groupKey &&
+      rowDropIndicator.chatId === chat.id
+        ? rowDropIndicator.position
+        : null;
     return (
       <div
-        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}${isDragging ? " is-dragging" : ""}`}
+        className={`conversation-row ${w.active === chat.id ? "active" : ""}${isMenuOpen ? " menu-open" : ""}${isDragging ? " is-dragging" : ""}${options.inProject ? " project-chat-row" : ""}${dropPosition ? ` has-drop-indicator drop-indicator-${dropPosition}` : ""}`}
         key={chat.id}
-        onDragStart={(e) => {
-          e.dataTransfer?.setData("text/plain", String(chat.id));
-          setDraggingChatId(chat.id);
-        }}
-        onDragEnd={() => setDraggingChatId(null)}
+        draggable={!isEditing}
+        onDragStart={(e) => startChatDrag(e, chat, options.groupKey)}
+        onDragOver={(e) => handleRowDragOver(e, chat, options.groupKey)}
+        onDragLeave={(e) => handleRowDragLeave(e, chat, options.groupKey)}
+        onDrop={(e) => handleRowDrop(e, chat, options.groupKey)}
+        onDragEnd={clearDragState}
+        data-chat-id={chat.id}
+        data-project-id={chat.projectId ?? undefined}
+        data-group-key={options.groupKey}
+        data-drop-position={dropPosition ?? undefined}
       >
+        <span className="row-drag-handle" data-drag-handle aria-hidden="true">
+          <GripVertical size={12} />
+        </span>
         {isEditing ? (
           <input
             type="text"
@@ -250,6 +619,7 @@ export function Sidebar({
             disabled={w.sending}
             className="conversation-title"
             onClick={() => select(chat.id)}
+            title={chat.title}
             aria-current={w.active === chat.id ? "page" : undefined}
           >
             {chat.title}
@@ -287,8 +657,18 @@ export function Sidebar({
     );
   };
 
-  const recent = w.conversations.filter(
-    (item) => !w.pins.includes(item.id) && !archivedIds.includes(item.id)
+  const pinnedChats = applySavedOrder(
+    w.conversations.filter((chat) => w.pins.includes(chat.id)),
+    w.orderByGroup.pinned
+  );
+  const recent = applySavedOrder(
+    w.conversations.filter(
+      (item) =>
+        !item.projectId &&
+        !w.pins.includes(item.id) &&
+        !archivedIds.includes(item.id)
+    ),
+    w.orderByGroup.recents
   );
 
   function handleCreateProject() {
@@ -300,6 +680,7 @@ export function Sidebar({
     onCreateProject();
   }
 
+  const isCollapsed = !isOpen;
   const activeProjectMenu = openProjectMenu
     ? w.projects.find((p) => p.id === openProjectMenu.projectId) ?? null
     : null;
@@ -321,6 +702,8 @@ export function Sidebar({
       return;
     }
     w.setProjects((items) => items.filter((p) => p.id !== project.id));
+    setExpandedProjectIds((current) => current.filter((id) => id !== project.id));
+    setShowAllProjectChats((current) => current.filter((id) => id !== project.id));
     if (w.token && /^[0-9a-f-]{36}$/i.test(project.id)) {
       void apiRequest(`/api/workspace/projects/${project.id}`, w.token, {
         method: "DELETE",
@@ -437,6 +820,7 @@ export function Sidebar({
       <nav>
         <button
           aria-label="New chat"
+          title="New chat"
           data-nav="new-chat"
           className={`nav-item new-chat${activeView === "chat" ? " is-active" : ""}`}
           disabled={w.sending}
@@ -451,6 +835,7 @@ export function Sidebar({
         </button>
         <button
           aria-label="API"
+          title="API"
           data-nav="api"
           className={`nav-item${activeView === "api" ? " is-active" : ""}`}
           onClick={() => {
@@ -466,6 +851,7 @@ export function Sidebar({
         </button>
         <button
           aria-label="Plugins"
+          title="Plugins"
           data-nav="plugins"
           className={`nav-item${activeView === "plugins" ? " is-active" : ""}`}
           onClick={() => {
@@ -476,37 +862,27 @@ export function Sidebar({
           <LayoutGrid size={17} aria-hidden="true" />
           <span>Plugins</span>
         </button>
-        <a
+        <Link
           id="nav-library"
           href="/library"
           aria-label="Library"
+          title="Library"
           data-nav="library"
-          className="nav-item"
+          className={`nav-item flex items-center gap-2.5 whitespace-nowrap overflow-hidden${
+            isCollapsed ? " w-10 h-10 justify-center shrink-0" : ""
+          }`}
           onClick={() => {
             if (window.matchMedia("(max-width: 900px)").matches) close();
           }}
         >
-          <svg
-            width={17}
-            height={17}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-            <circle cx="9" cy="9" r="2" />
-            <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-          </svg>
-          <span>Library</span>
-        </a>
+          <Library size={17} aria-hidden="true" className="shrink-0" />
+          {!isCollapsed && <span className="min-w-0 truncate">Library</span>}
+        </Link>
         {w.account && (
           <button
             id="nav-inbox"
             aria-label="Inbox"
+            title="Inbox"
             data-nav="inbox"
             className={`nav-item${activeView === "inbox" ? " is-active" : ""}`}
             onClick={() => {
@@ -527,7 +903,7 @@ export function Sidebar({
             <ChevronDown size={12} aria-hidden="true" />
           </summary>
           {w.account ? (
-            w.conversations.filter((chat) => w.pins.includes(chat.id)).map(row)
+            pinnedChats.map((chat) => row(chat, { groupKey: "pinned" }))
           ) : (
             <p className="sidebar-auth-hint">
               <button type="button" className="inline-auth-link" onClick={onOpenAuth}>
@@ -569,10 +945,56 @@ export function Sidebar({
             w.projects.map((project) => {
               const ProjectIcon = getProjectIcon(project.iconId);
               const isProjMenuOpen = openProjectMenu?.projectId === project.id;
+              const isExpanded = expandedProjectIds.includes(project.id);
+              const projectGroupKey = `project:${project.id}`;
+              const projectChats = applySavedOrder(
+                w.conversations.filter(
+                  (chat) =>
+                    chat.projectId === project.id &&
+                    !archivedIds.includes(chat.id)
+                ),
+                w.orderByGroup[projectGroupKey]
+              );
+              const isShowingAllChats = showAllProjectChats.includes(project.id);
+              const visibleProjectChats = isShowingAllChats
+                ? projectChats
+                : projectChats.slice(0, PROJECT_CHAT_PREVIEW_LIMIT);
+              const projectDropAvailable = Boolean(
+                draggingChat && draggingChat.projectId !== project.id
+              );
+              const projectDropOver = dragOverProjectId === project.id;
               return (
-                <details key={project.id} className="project">
-                  <summary className="section-toggle project-summary-row">
+                <details
+                  key={project.id}
+                  className={`project${isExpanded ? " is-expanded" : ""}${projectDropAvailable ? " is-drop-available" : ""}${projectDropOver ? " is-drop-over" : ""}`}
+                  open={isExpanded}
+                  data-project-id={project.id}
+                  onDragOver={(e) => handleProjectDragOver(e, project.id)}
+                  onDragLeave={(e) => handleProjectDragLeave(e, project.id)}
+                  onDrop={(e) => handleProjectDrop(e, project.id)}
+                >
+                  <summary
+                    className="section-toggle project-summary-row"
+                    aria-expanded={isExpanded}
+                    onClick={(e) => {
+                      if (
+                        (e.target as HTMLElement).closest(
+                          ".project-row-icon-btn, .project-menu-trigger"
+                        )
+                      ) {
+                        return;
+                      }
+                      e.preventDefault();
+                      setOpenProjectMenu(null);
+                      toggleProjectExpanded(project.id);
+                    }}
+                  >
                     <span className="project-row-lead">
+                      <ChevronRight
+                        size={12}
+                        className="project-expand-chevron"
+                        aria-hidden="true"
+                      />
                       <button
                         type="button"
                         className="project-row-icon-btn"
@@ -588,7 +1010,7 @@ export function Sidebar({
                           style={{ color: project.color || "var(--text-secondary)" }}
                         />
                       </button>
-                      <span>{project.name}</span>
+                      <span className="project-row-name">{project.name}</span>
                     </span>
                     <button
                       type="button"
@@ -614,20 +1036,57 @@ export function Sidebar({
                       ···
                     </button>
                   </summary>
-                  {w.conversations
-                    .filter((chat) => project.chat_ids.includes(chat.id))
-                    .map(row)}
+                  {isExpanded && (
+                    <div className="project-chat-list">
+                      {visibleProjectChats.map((chat) =>
+                        row(chat, {
+                          inProject: true,
+                          groupKey: projectGroupKey,
+                        })
+                      )}
+                      {!projectChats.length && (
+                        <p className="project-chat-empty">No chats in this project</p>
+                      )}
+                      {projectChats.length > PROJECT_CHAT_PREVIEW_LIMIT && (
+                        <button
+                          type="button"
+                          className="project-show-more"
+                          aria-expanded={isShowingAllChats}
+                          onClick={() =>
+                            setShowAllProjectChats((current) =>
+                              current.includes(project.id)
+                                ? current.filter((id) => id !== project.id)
+                                : [...current, project.id]
+                            )
+                          }
+                        >
+                          {isShowingAllChats ? "Show less" : "Show more"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </details>
               );
             })
           )}
         </details>
 
-        <details open>
+        <details
+          open
+          className={`recents-collapsible${draggingChat?.projectId ? " is-drop-available" : ""}${recentsDragOver ? " is-drop-over" : ""}`}
+          onDragOver={handleRecentsDragOver}
+          onDragLeave={handleRecentsDragLeave}
+          onDrop={handleRecentsDrop}
+        >
           <summary className="section-toggle section-toggle-inline">
             <span>Recents</span>
             <ChevronDown size={12} aria-hidden="true" />
           </summary>
+          {draggingChat?.projectId && (
+            <div className={`recents-drop-zone${recentsDragOver ? " is-drop-over" : ""}`}>
+              <span>Drop here to remove from project</span>
+            </div>
+          )}
           {w.sessionStatus === "loading" && !w.account ? (
             <p>Loading workspace…</p>
           ) : w.sessionStatus === "unverified" && !w.account ? (
@@ -642,7 +1101,9 @@ export function Sidebar({
           ) : !recent.length ? (
             <p>No chats yet</p>
           ) : (
-            recent.slice(0, showAll ? undefined : 8).map(row)
+            recent
+              .slice(0, showAll ? undefined : 8)
+              .map((chat) => row(chat, { groupKey: "recents" }))
           )}
           {recent.length > 8 && (
             <button
@@ -921,7 +1382,7 @@ export function Sidebar({
             >
               <span className="chat-menu-lead">
                 <FolderInput size={14} aria-hidden="true" />
-                <span>Move to project</span>
+                <span>Move to project...</span>
               </span>
               <ChevronRight size={13} aria-hidden="true" />
             </button>
@@ -934,8 +1395,11 @@ export function Sidebar({
                       key={p.id}
                       type="button"
                       className="chat-menu-item"
+                      disabled={p.id === activeMenuChat.projectId}
                       onClick={() => {
-                        moveToProject(activeMenuChat.id, p.id);
+                        if (p.id !== activeMenuChat.projectId) {
+                          void moveChatToProject(activeMenuChat.id, p.id);
+                        }
                         setOpenMenu(null);
                       }}
                     >
@@ -967,6 +1431,22 @@ export function Sidebar({
               </div>
             )}
           </div>
+          {activeMenuChat.projectId && (
+            <button
+              type="button"
+              className="chat-menu-item"
+              onClick={() => {
+                const id = activeMenuChat.id;
+                setOpenMenu(null);
+                void moveChatToProject(id, null);
+              }}
+            >
+              <span className="chat-menu-lead">
+                <FolderMinus size={14} aria-hidden="true" />
+                <span>Remove from project</span>
+              </span>
+            </button>
+          )}
           <div className="menu-separator" role="separator" />
           <button
             type="button"
@@ -1084,6 +1564,21 @@ export function Sidebar({
               <span>Delete project</span>
             </span>
           </button>
+        </div>
+      )}
+
+      {moveToast && (
+        <div className="project-move-toast" role="status" aria-live="polite">
+          <span title={moveToast.message}>{moveToast.message}</span>
+          {moveToast.undo && (
+            <button
+              type="button"
+              className="project-move-undo"
+              onClick={() => void undoMove()}
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
 

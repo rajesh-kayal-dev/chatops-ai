@@ -8,6 +8,12 @@ import {
   maskApiKey,
   verifyAndListModels,
 } from "./custom-models.service.js";
+import {
+  getChatOrder,
+  parseOrderUpdates,
+  reorderRequestSchema,
+  saveChatOrderUpdates,
+} from "../conversations/conversation-order.js";
 
 export const workspaceRouter = Router();
 workspaceRouter.use(requireAuth);
@@ -108,6 +114,24 @@ workspaceRouter.delete("/projects/:id", async (req: AuthedRequest, res, next) =>
     const result = await pool.query("DELETE FROM projects WHERE id=$1 AND user_id=$2 RETURNING id", [id, req.user!.id]);
     if (!result.rowCount) return res.status(404).json({ detail: "Project not found" });
     res.status(204).send();
+  } catch (error) { next(error); }
+});
+
+/* Per-group chat ordering */
+workspaceRouter.get("/chat-order", async (req: AuthedRequest, res, next) => {
+  try {
+    res.json(await getChatOrder(req.user!.id));
+  } catch (error) { next(error); }
+});
+
+workspaceRouter.patch("/chat-order", async (req: AuthedRequest, res, next) => {
+  try {
+    const body = reorderRequestSchema.parse(req.body);
+    const updates = parseOrderUpdates(body);
+    if (!updates.length) {
+      return res.status(400).json({ detail: "No chat order provided" });
+    }
+    res.json({ orderByGroup: await saveChatOrderUpdates(req.user!.id, updates) });
   } catch (error) { next(error); }
 });
 

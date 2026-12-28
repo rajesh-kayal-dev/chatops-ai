@@ -12,8 +12,15 @@ import {
   streamTextWordByWord,
 } from "./intent.service.js";
 
-export interface AgentInput extends ToolContext { message: string; history: StoredMessage[]; mode: "DeepThink" | "Quick Answer" | "Balanced"; webTools: boolean; responseLanguage?: string; }
-export type AgentEvent = { type: "delta"; delta: string } | { type: "tool_start"; name: string } | { type: "tool_result"; name: string; result: Record<string, unknown> };
+export interface AgentInput extends ToolContext { message: string; history: StoredMessage[]; mode: "DeepThink" | "Quick Answer" | "Balanced"; webTools: boolean; responseLanguage?: string; voice?: boolean; }
+export type AgentEvent =
+  | { type: "delta"; delta: string }
+  | { type: "token"; token: string }
+  | { type: "tool_start"; name: string }
+  | { type: "tool_result"; name: string; result: Record<string, unknown> }
+  | { type: "search_start"; query: string }
+  | { type: "source_found"; source: { id: number; title: string; url: string; domain: string; snippet: string; category: "News" | "Official" | "Wiki"; status: "Reading" | "Indexed" | "Verified" } }
+  | { type: "source_status"; id: number; status: "Reading" | "Indexed" | "Verified" };
 const config = () => ({ apiKey: env.geminiApiKey, model: env.geminiModel, fallbackModel: env.geminiFallbackModel });
 
 export async function runAgent(input: AgentInput, emit?: (event: AgentEvent) => void) {
@@ -30,10 +37,20 @@ export async function runAgent(input: AgentInput, emit?: (event: AgentEvent) => 
 
   const clock = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "long" });
   const context = input.conversationId ? await retrieveContext(input.userId, input.conversationId, input.message, input.signal) : "";
-  const languageRule =
+  const LOCALE_NAMES: Record<string, string> = {
+    "en-IN": "English (India)",
+    "en-US": "English (United States)",
+    "hi-IN": "Hindi",
+    "mr-IN": "Marathi",
+    "bn-IN": "Bengali",
+  };
+  const targetLanguageName =
     input.responseLanguage && input.responseLanguage !== "auto"
-      ? `Always respond in the language with BCP-47 code "${input.responseLanguage}" unless the user explicitly asks to translate into another language.`
-      : "Keep replies short, natural, and in the user's language.";
+      ? LOCALE_NAMES[input.responseLanguage] ?? input.responseLanguage
+      : null;
+  const languageRule = targetLanguageName
+    ? `Always respond strictly in ${targetLanguageName} (BCP-47: "${input.responseLanguage}") unless the user explicitly asks to translate into another language.`
+    : "Detect the language of the user's message and reply naturally in that exact same language.";
   const system = `You are ChatOps, an AI assistant.
 Be helpful, concise, and natural. ${languageRule}
 Never claim capabilities you do not have.
@@ -44,7 +61,8 @@ Never invent results, prices, availability, schedules, citations, bookings or pa
 Travel links require booking on the external platform. Duffel sandbox offers are test data, never purchased tickets.
 Mail drafts, sends and calendar writes require a separate user confirmation; a confirmation_required result means nothing was executed.
 Only mention founder/developer information when asked.
-${input.mode === "Quick Answer" ? "Keep answers brief and direct." : input.mode === "DeepThink" ? "Work carefully through complex questions; present a clear, grounded answer." : "Use a balanced level of detail."}
+${input.webTools ? "When you use web_search results, cite supporting sources inline using [1], [2], etc. matching the order of results." : ""}
+${input.voice ? `Reply in 1-3 short spoken sentences. No markdown, lists or code. ${targetLanguageName ? `You MUST reply strictly in ${targetLanguageName}.` : "Reply strictly in the detected language of the user's message."} Offer detail instead of giving all of it.` : input.mode === "Quick Answer" ? "Keep answers brief and direct." : input.mode === "DeepThink" ? "Work carefully through complex questions; present a clear, grounded answer." : "Use a balanced level of detail."}
 ${context ? `Document references: cite [filename, chunk N] or [Page N]. If the answer is absent say Not found in the document.\n${context}` : ""}`;
   let budget = 60_000;
   const history: Content[] = [];
@@ -88,12 +106,46 @@ ${context ? `Document references: cite [filename, chunk N] or [Page N]. If the a
     for (const call of functionCalls) {
       calls++;
       emit?.({ type: "tool_start", name: call.name });
+      if (call.name === "web_search") {
+        const q = typeof (call.args as { query?: unknown })?.query === "string" ? (call.args as { query: string }).query : input.message;
+        emit?.({ type: "search_start", query: q });
+      }
       const key = JSON.stringify([call.name, call.args]);
       let result = memo.get(key);
       if (!result) {
         try { result = await findTool(call.name).execute(call.args, { userId: input.userId, conversationId: input.conversationId, signal: input.signal }); }
         catch { result = { success: false, error: "Invalid tool or arguments. Correct the arguments or explain the limitation." }; }
         memo.set(key, result);
+      }
+      if (call.name === "web_search" && Array.isArray((result as { results?: unknown[] }).results)) {
+        const items = (result as { results: Array<{ title?: string; url?: string; content?: string }> }).results;
+        items.forEach((item, idx) => {
+          const rawUrl = item.url ?? "";
+          let domain = rawUrl;
+          try { domain = new URL(rawUrl).hostname.replace(/^www\./, ""); } catch { /* keep rawUrl */ }
+          const category: "News" | "Official" | "Wiki" = /wikipedia\.org/i.test(domain)
+            ? "Wiki"
+            : /\.gov|\.nic\.in|\.org/i.test(domain)
+            ? "Official"
+            : "News";
+          emit?.({
+            type: "source_found",
+            source: {
+              id: idx + 1,
+              title: item.title ?? domain,
+              url: rawUrl,
+              domain,
+              snippet: (item.content ?? "").slice(0, 180),
+              category,
+              status: "Reading",
+            },
+          });
+          emit?.({
+            type: "source_status",
+            id: idx + 1,
+            status: category === "Official" ? "Verified" : "Indexed",
+          });
+        });
       }
       emit?.({ type: "tool_result", name: call.name, result });
       const serialized = JSON.stringify(result);

@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import type { AgentMode } from "../agent-modal";
 import type { CustomModelRecord } from "./add-model-modal";
 import type { ImageModelChoice, ImageModelsConfig } from "./image-generation";
+import { ConnectPluginModal } from "./connect-plugin-modal";
+import { PLUGIN_CATALOG, type PluginCatalogItem } from "./plugin-catalog";
 import { useClickOutside } from "../../lib/use-click-outside";
 import type { Mode } from "./types";
 
@@ -47,8 +50,6 @@ const MODEL_OPTIONS: { name: ModelName; meta: string; paid?: boolean }[] = [
   { name: "o3", meta: "Advanced", paid: true },
 ];
 
-const PLUGIN_ITEMS = ["GitHub", "Slack", "Linear"] as const;
-
 const CHECK_SVG = (
   <svg
     viewBox="0 0 24 24"
@@ -86,6 +87,7 @@ export interface PromptComposerProps {
   onSelectChatMode: () => void;
   onOpenVoiceMode: () => void;
   onToast: (message: string) => void;
+  onOpenPlugins?: () => void;
   openModelMenuSignal?: number;
   customModels?: CustomModelRecord[];
   onOpenAddModel?: () => void;
@@ -113,6 +115,7 @@ export function PromptComposer({
   onSelectChatMode,
   onOpenVoiceMode,
   onToast,
+  onOpenPlugins,
   openModelMenuSignal,
   customModels = [],
   onOpenAddModel,
@@ -125,7 +128,12 @@ export function PromptComposer({
     maxHeight: number;
   } | null>(null);
   const [pluginsSubmenuOpen, setPluginsSubmenuOpen] = useState(false);
-  const [enabledPlugins, setEnabledPlugins] = useState<string[]>([]);
+  const [pluginsFlyoutPlacement, setPluginsFlyoutPlacement] = useState<{
+    align: "top" | "bottom";
+    maxHeight: number;
+  } | null>(null);
+  const [pluginSearch, setPluginSearch] = useState("");
+  const [connectingPlugin, setConnectingPlugin] = useState<PluginCatalogItem | null>(null);
   const [preset, setPreset] = useState<PresetOption>("Auto");
   const [selectedModel, setSelectedModel] = useState<string>("Model");
   const [isListening, setIsListening] = useState(false);
@@ -168,12 +176,14 @@ export function PromptComposer({
   const closeMenu = useCallback(() => {
     setOpenMenu(null);
     setPluginsSubmenuOpen(false);
+    setPluginSearch("");
   }, []);
 
   const handleEscapeMenu = useCallback(() => {
     const prev = openMenu;
     setOpenMenu(null);
     setPluginsSubmenuOpen(false);
+    setPluginSearch("");
     if (prev === "attach") attachBtnRef.current?.focus();
     else if (prev === "action") actionBtnRef.current?.focus();
     else if (prev === "model") modelBtnRef.current?.focus();
@@ -182,13 +192,23 @@ export function PromptComposer({
   // Close menus on outside click or Escape via shared hook
   useClickOutside(rootRef, openMenu !== null, closeMenu, handleEscapeMenu);
 
-  // Ctrl+U upload shortcut
+  // Reset the plugin flyout whenever the "+" menu closes.
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "u") {
-        e.preventDefault();
-        uploadRef.current?.click();
+    if (openMenu !== "attach") {
+      setPluginsSubmenuOpen(false);
+      setPluginSearch("");
+    }
+  }, [openMenu]);
+
+  // Ctrl+U / Cmd+U opens the hidden file picker instead of View Source.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "u") {
+        return;
       }
+      event.preventDefault();
+      if (event.repeat) return;
+      uploadRef.current?.click();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -431,6 +451,21 @@ export function PromptComposer({
   }, [isListening, setDraft]);
 
   const hasContent = draft.trim().length > 0 || documents.length > 0;
+  const normalizedPluginSearch = pluginSearch.trim().toLowerCase();
+  const filteredPlugins = PLUGIN_CATALOG.filter((plugin) => {
+    if (!normalizedPluginSearch) return true;
+    return (
+      plugin.name.toLowerCase().includes(normalizedPluginSearch) ||
+      plugin.description.toLowerCase().includes(normalizedPluginSearch)
+    );
+  });
+
+  function notifyPluginNotConnected(plugin: PluginCatalogItem) {
+    onToast(
+      `${plugin.name} is not connected. Please try again after sometime.`
+    );
+  }
+
   const showEffortBadge = generateImage ? imageModelChoice === "auto" : selectedModel === "Model";
   const imageModelLabel =
     imageModelChoice === "auto"
@@ -479,8 +514,26 @@ export function PromptComposer({
         }}
       />
 
-      {(documents.length > 0 || generateImage) && (
+      {(documents.length > 0 || generateImage || webTools) && (
         <div className="composer-attachments">
+          {webTools && (
+            <span className="attachment-chip web-search-chip" id="web-search-chip">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <span>Web search</span>
+              <button
+                type="button"
+                disabled={sending}
+                aria-label="Turn off web search"
+                onClick={() => setWebTools(false)}
+              >
+                ×
+              </button>
+            </span>
+          )}
           {generateImage && (
             <span className="attachment-chip image-mode-chip" id="image-mode-chip">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -568,14 +621,14 @@ export function PromptComposer({
             </button>
 
             <div
-              className="popover-menu add-popover"
+              className="popover-menu add-popover w-56 rounded-xl border"
               id="attach-menu"
               role="menu"
               hidden={openMenu !== "attach"}
             >
               <button
                 type="button"
-                className="menu-option add-option"
+                className="menu-option add-option flex items-center gap-2.5 px-2.5 py-1.5 text-[13px]"
                 role="menuitem"
                 id="menu-upload-btn"
                 onClick={() => {
@@ -583,7 +636,7 @@ export function PromptComposer({
                   uploadRef.current?.click();
                 }}
               >
-                <span className="menu-option-left">
+                <span className="menu-option-left flex items-center gap-2.5">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M12 16V4" />
                     <polyline points="7 9 12 4 17 9" />
@@ -591,71 +644,158 @@ export function PromptComposer({
                   </svg>
                   <span>Upload</span>
                 </span>
-                <span className="menu-meta">Ctrl+U</span>
               </button>
 
               <div className="menu-separator" role="separator" />
 
-              <button
-                type="button"
-                className="menu-option add-option"
-                role="menuitem"
-                id="menu-plugins-btn"
-                aria-expanded={pluginsSubmenuOpen}
-                aria-controls="plugins-submenu"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPluginsSubmenuOpen((v) => !v);
-                }}
-              >
-                <span className="menu-option-left">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 22v-5" />
-                    <path d="M9 8V2" />
-                    <path d="M15 8V2" />
-                    <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
-                  </svg>
-                  <span>Plugins</span>
-                </span>
-                <span className="menu-option-right">
-                  <svg className="submenu-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="9 18 15 12 9 6" />
-                  </svg>
-                </span>
-              </button>
+              <div className="plugins-flyout-anchor">
+                <button
+                  type="button"
+                  className="menu-option add-option flex items-center gap-2.5 px-2.5 py-1.5 text-[13px]"
+                  role="menuitem"
+                  id="menu-plugins-btn"
+                  aria-expanded={pluginsSubmenuOpen}
+                  aria-controls="plugins-submenu"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!pluginsSubmenuOpen) {
+                      if (window.innerWidth <= 640) {
+                        setPluginsFlyoutPlacement(null);
+                      } else {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const spaceAbove = rect.bottom - 12;
+                        const spaceBelow = window.innerHeight - rect.top - 12;
+                        const placeBelow = spaceAbove < 380 && spaceBelow > spaceAbove;
+                        setPluginsFlyoutPlacement({
+                          align: placeBelow ? "top" : "bottom",
+                          maxHeight: Math.max(
+                            160,
+                            Math.min(380, placeBelow ? spaceBelow : spaceAbove)
+                          ),
+                        });
+                      }
+                    }
+                    setPluginsSubmenuOpen((v) => !v);
+                    setPluginSearch("");
+                  }}
+                >
+                  <span className="menu-option-left flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 22v-5" />
+                      <path d="M9 8V2" />
+                      <path d="M15 8V2" />
+                      <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+                    </svg>
+                    <span>Plugins</span>
+                  </span>
+                  <span className="menu-option-right">
+                    <svg className="submenu-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  </span>
+                </button>
 
-              <div className="plugins-submenu" id="plugins-submenu" hidden={!pluginsSubmenuOpen}>
-                {PLUGIN_ITEMS.map((plugin) => {
-                  const checked = enabledPlugins.includes(plugin);
-                  return (
-                    <button
-                      key={plugin}
-                      type="button"
-                      className={`menu-option add-suboption${checked ? " is-checked" : ""}`}
-                      role="menuitemcheckbox"
-                      aria-checked={checked}
-                      data-plugin={plugin}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const next = !checked;
-                        setEnabledPlugins((prev) =>
-                          next ? [...prev, plugin] : prev.filter((p) => p !== plugin)
-                        );
-                        onToast(`${plugin} plugin ${next ? "enabled" : "disabled"}`);
-                      }}
-                    >
-                      <span>{plugin}</span>
-                      <span className="menu-check" aria-hidden="true">
-                        {checked ? CHECK_SVG : null}
-                      </span>
-                    </button>
-                  );
-                })}
+                <div
+                  className="plugins-submenu w-72 max-h-[380px] overflow-y-auto"
+                  id="plugins-submenu"
+                  role="menu"
+                  aria-label="Plugins"
+                  hidden={!pluginsSubmenuOpen}
+                  style={
+                    pluginsFlyoutPlacement
+                      ? pluginsFlyoutPlacement.align === "top"
+                        ? {
+                            top: 0,
+                            bottom: "auto",
+                            maxHeight: pluginsFlyoutPlacement.maxHeight,
+                          }
+                        : {
+                            bottom: 0,
+                            top: "auto",
+                            maxHeight: pluginsFlyoutPlacement.maxHeight,
+                          }
+                      : undefined
+                  }
+                >
+                  <div className="plugins-flyout-search sticky top-0 z-10">
+                    <div className="plugins-flyout-search-field">
+                      <Search size={14} aria-hidden="true" />
+                      <input
+                        type="search"
+                        aria-label="Search plugins"
+                        placeholder="Search plugins"
+                        value={pluginSearch}
+                        onChange={(event) => setPluginSearch(event.target.value)}
+                        autoComplete="off"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="plugins-flyout-list">
+                    {filteredPlugins.length > 0 && (
+                      <>
+                        <div className="plugins-flyout-section-label">Plugins</div>
+                        {filteredPlugins.map((plugin) => (
+                          <div key={plugin.id} className="plugin-row-wrap">
+                            <button
+                              type="button"
+                              className="plugin-flyout-row menu-option flex items-center gap-2.5 px-2.5 py-1.5 text-[13px]"
+                              data-plugin={plugin.name}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                notifyPluginNotConnected(plugin);
+                              }}
+                            >
+                              <span
+                                className="plugin-flyout-icon"
+                                style={{ background: plugin.badgeBg }}
+                                aria-hidden="true"
+                              >
+                                {plugin.icon}
+                              </span>
+                              <span className="plugin-row-name">{plugin.name}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="plugin-flyout-plus"
+                              aria-label={`Connect ${plugin.name}`}
+                              title={`Connect ${plugin.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                closeMenu();
+                                setConnectingPlugin(plugin);
+                              }}
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </>
+                    )}
+
+                    {filteredPlugins.length === 0 && (
+                      <div className="plugins-flyout-empty">No plugins found</div>
+                    )}
+                  </div>
+
+                  <a
+                    href="/"
+                    className="plugins-flyout-manage sticky bottom-0 z-10"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      closeMenu();
+                      onOpenPlugins?.();
+                    }}
+                  >
+                    <span>Add or manage plugins</span>
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </a>
+                </div>
               </div>
 
               <button
                 type="button"
-                className={`menu-option add-option${generateImage ? " is-checked" : ""}`}
+                className={`menu-option add-option flex items-center gap-2.5 px-2.5 py-1.5 text-[13px]${generateImage ? " is-checked" : ""}`}
                 role="menuitemcheckbox"
                 id="menu-image-btn"
                 aria-checked={generateImage}
@@ -667,7 +807,7 @@ export function PromptComposer({
                   onToast(`Generate image ${next ? "enabled" : "disabled"}`);
                 }}
               >
-                <span className="menu-option-left">
+                <span className="menu-option-left flex items-center gap-2.5">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="3" y="4" width="18" height="16" rx="2" />
                     <circle cx="8.5" cy="9.5" r="1.5" />
@@ -682,7 +822,7 @@ export function PromptComposer({
 
               <button
                 type="button"
-                className={`menu-option add-option${webTools ? " is-checked" : ""}`}
+                className={`menu-option add-option flex items-center gap-2.5 px-2.5 py-1.5 text-[13px]${webTools ? " is-checked" : ""}`}
                 role="menuitemcheckbox"
                 id="menu-web-btn"
                 aria-checked={webTools}
@@ -694,7 +834,7 @@ export function PromptComposer({
                   onToast(`Web search ${next ? "enabled" : "disabled"}`);
                 }}
               >
-                <span className="menu-option-left">
+                <span className="menu-option-left flex items-center gap-2.5">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" />
                     <line x1="3" y1="12" x2="21" y2="12" />
@@ -1086,6 +1226,15 @@ export function PromptComposer({
           </div>
         </div>
       </div>
+
+      {connectingPlugin && (
+        <ConnectPluginModal
+          key={connectingPlugin.id}
+          plugin={connectingPlugin}
+          onClose={() => setConnectingPlugin(null)}
+          onToast={onToast}
+        />
+      )}
     </form>
   );
 }
