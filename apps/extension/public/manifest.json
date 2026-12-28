@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "ChatOps",
+  "version": "0.1.0",
+  "description": "Open ChatOps beside the current page.",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "activeTab", "tabs", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open ChatOps side panel"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
