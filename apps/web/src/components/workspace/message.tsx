@@ -16,13 +16,14 @@ import {
   Volume2,
   WrapText,
 } from "lucide-react";
-import { apiFetch, apiRequest, requestError } from "../../lib/api";
+import { apiFetch, apiRequest } from "../../lib/api";
 import type { Action, Message as ChatMessage } from "./types";
 import {
   ImageDotGrid,
   ImageThumbnailCard,
   type GeneratedImageItem,
 } from "./image-generation";
+import { WebSearchPanel } from "./WebSearchPanel";
 
 export function Message({
   message,
@@ -50,8 +51,11 @@ export function Message({
   const [shareOpen, setShareOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [highlightedSourceId, setHighlightedSourceId] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const audioUrl = useRef<string | null>(null);
+  const speakAbortRef = useRef<AbortController | null>(null);
+  const playTokenRef = useRef(0);
   const shareRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,19 +82,134 @@ export function Message({
 
   useEffect(
     () => () => {
+      playTokenRef.current += 1;
+      speakAbortRef.current?.abort();
       audio.current?.pause();
       if (audioUrl.current) URL.revokeObjectURL(audioUrl.current);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          /* Ignore */
+        }
+      }
     },
     []
   );
 
-  async function speak() {
+  function cleanTextForTts(raw: string): string {
+    return raw
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
+      .replace(/\[\[?\s*\d+\s*\]?\]/g, " ")
+      .replace(/\[[0-9a-f]{4,}-\d+(?:,\s*[0-9a-f]{4,}-\d+)*\]/gi, " ")
+      .replace(/[*_~>#]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function detectMessageLocale(text: string): string {
+    if (/[\u0900-\u097F]/.test(text)) return "hi-IN";
+    if (/[\u0980-\u09FF]/.test(text)) return "bn-IN";
+    return "en-IN";
+  }
+
+  function stopSpeakingNow() {
+    playTokenRef.current += 1;
+    speakAbortRef.current?.abort();
+    speakAbortRef.current = null;
     if (audio.current) {
+      audio.current.onended = null;
+      audio.current.onerror = null;
+      audio.current.onpause = null;
       audio.current.pause();
       audio.current = null;
-      setSpeaking(false);
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        /* Ignore */
+      }
+    }
+    setSpeaking(false);
+  }
+
+  function speakWithBrowserFallback(text: string, myToken: number) {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window) ||
+      typeof window.SpeechSynthesisUtterance === "undefined"
+    ) {
+      console.warn("[speak-aloud] speechSynthesis unavailable on this device.");
+      if (playTokenRef.current === myToken) {
+        setSpeaking(false);
+        setStatus("Audio unavailable on this device.");
+      }
       return;
     }
+
+    const locale = detectMessageLocale(text);
+    const lower = locale.toLowerCase();
+    const base = lower.split("-")[0];
+    const voices = window.speechSynthesis.getVoices();
+    const matched =
+      voices.find((v) => v.lang.toLowerCase() === lower) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith(`${base}-`) || v.lang.toLowerCase() === base) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("hi-")) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("en-in")) ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+
+    console.warn("[speak-aloud] Falling back to speechSynthesis", {
+      locale,
+      voiceFound: matched ? `${matched.name} (${matched.lang})` : "none",
+    });
+
+    if (voices.length > 0 && !matched) {
+      if (playTokenRef.current === myToken) {
+        setSpeaking(false);
+        setStatus("Audio unavailable on this device.");
+      }
+      return;
+    }
+
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = matched?.lang ?? locale;
+    if (matched) utterance.voice = matched;
+    const reset = () => {
+      if (playTokenRef.current === myToken) setSpeaking(false);
+    };
+    utterance.onend = reset;
+    utterance.onerror = () => {
+      if (playTokenRef.current === myToken) {
+        setSpeaking(false);
+        setStatus("Audio unavailable on this device.");
+      }
+    };
+    utterance.onpause = reset;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function speak() {
+    if (speaking || audio.current) {
+      stopSpeakingNow();
+      return;
+    }
+
+    const cleaned = cleanTextForTts(message.content);
+    if (!cleaned) {
+      setStatus("Nothing to read aloud.");
+      return;
+    }
+
+    stopSpeakingNow();
+    const myToken = ++playTokenRef.current;
+    const controller = new AbortController();
+    speakAbortRef.current = controller;
+    setSpeaking(true);
+    setStatus("");
+
     try {
       let url = audioUrl.current;
       if (!url) {
@@ -98,29 +217,51 @@ export function Message({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            text: message.content.slice(0, 4000),
+            text: cleaned.slice(0, 4000),
             voice_name: "Aoede",
           }),
+          signal: controller.signal,
         });
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.toLowerCase().startsWith("audio/")) {
+          console.warn("[speak-aloud] Non-audio TTS response", {
+            status: response.status,
+            contentType,
+          });
+          if (playTokenRef.current === myToken && !controller.signal.aborted) {
+            speakWithBrowserFallback(cleaned, myToken);
+          }
+          return;
+        }
         url = URL.createObjectURL(await response.blob());
         audioUrl.current = url;
       }
+
+      if (playTokenRef.current !== myToken || controller.signal.aborted) return;
+
       const player = new Audio(url);
       audio.current = player;
-      setSpeaking(true);
-      player.onended = () => {
-        audio.current = null;
-        setSpeaking(false);
+      const reset = () => {
+        if (audio.current === player) audio.current = null;
+        if (playTokenRef.current === myToken) setSpeaking(false);
       };
+      player.onended = reset;
+      player.onpause = reset;
       player.onerror = () => {
-        setSpeaking(false);
-        setStatus("Audio playback failed.");
+        console.warn("[speak-aloud] HTMLAudioElement playback error");
+        reset();
+        if (playTokenRef.current === myToken && !controller.signal.aborted) {
+          speakWithBrowserFallback(cleaned, myToken);
+        }
       };
       await player.play();
-      setStatus("");
     } catch (error) {
-      setSpeaking(false);
-      setStatus(requestError(error));
+      if (controller.signal.aborted || playTokenRef.current !== myToken) return;
+      console.warn("[speak-aloud] /api/voice/tts failed", {
+        errorName: error instanceof Error ? error.name : typeof error,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      speakWithBrowserFallback(cleaned, myToken);
     }
   }
 
@@ -169,6 +310,70 @@ export function Message({
   }
 
   const isStreaming = message.role === "assistant" && pending && last;
+
+  const handleCitationClick = (num: number) => {
+    setHighlightedSourceId(num);
+    const el = document.getElementById(`source-card-${message.id}-${num}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    window.setTimeout(() => {
+      setHighlightedSourceId((prev) => (prev === num ? null : prev));
+    }, 2400);
+  };
+
+  const renderCitations = (nodes: ReactNode): ReactNode => {
+    if (typeof nodes === "string") {
+      const parts = nodes.split(/(\[(?:\d+|[0-9a-f]{4,}-\d+(?:,\s*[0-9a-f]{4,}-\d+)*)\])/gi);
+      if (parts.length === 1) return nodes;
+      const maxSource = Math.max(1, message.webSearch?.sources.length ?? 1);
+      return parts.map((part, idx) => {
+        const numMatch = /^\[(\d+)\]$/.exec(part);
+        if (numMatch) {
+          const num = Number(numMatch[1]);
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => handleCitationClick(num)}
+              aria-label={`Jump to source ${num}`}
+              className="mx-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-neutral-200 transition hover:bg-sky-500/25 hover:text-sky-200"
+            >
+              [{num}]
+            </button>
+          );
+        }
+        const chunkMatch = /^\[([0-9a-f]{4,}-\d+(?:,\s*[0-9a-f]{4,}-\d+)*)\]$/i.exec(part);
+        if (chunkMatch) {
+          const chunks = chunkMatch[1].split(/\s*,\s*/);
+          return (
+            <span key={idx} className="inline-flex items-center">
+              {chunks.map((chunkId, cIdx) => {
+                const suffix = Number(chunkId.split("-")[1] ?? cIdx);
+                const mappedNum = ((Number.isFinite(suffix) ? suffix : cIdx) % maxSource) + 1;
+                return (
+                  <button
+                    key={cIdx}
+                    type="button"
+                    onClick={() => handleCitationClick(mappedNum)}
+                    aria-label={`Jump to source ${mappedNum}`}
+                    className="mx-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-neutral-200 transition hover:bg-sky-500/25 hover:text-sky-200"
+                  >
+                    [{mappedNum}]
+                  </button>
+                );
+              })}
+            </span>
+          );
+        }
+        return part;
+      });
+    }
+    if (Array.isArray(nodes)) {
+      return nodes.map((child, idx) => (
+        <span key={idx}>{renderCitations(child)}</span>
+      ));
+    }
+    return nodes;
+  };
 
   if (message.kind === "image-loading") {
     return (
@@ -228,6 +433,13 @@ export function Message({
     <article
       className={`chat-message ${message.role}${isStreaming ? " is-streaming" : ""}`}
     >
+      {message.role === "assistant" && message.webSearch && (
+        <WebSearchPanel
+          messageId={message.id}
+          webSearch={message.webSearch}
+          highlightedSourceId={highlightedSourceId}
+        />
+      )}
       <div className="markdown">
         {!message.content && isStreaming ? (
           <span className="streaming-dots" aria-label="Thinking">
@@ -244,6 +456,8 @@ export function Message({
                   {children}
                 </a>
               ),
+              p: ({ children }) => <p>{renderCitations(children)}</p>,
+              li: ({ children }) => <li>{renderCitations(children)}</li>,
               pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
             }}
           >

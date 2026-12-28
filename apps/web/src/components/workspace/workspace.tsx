@@ -22,7 +22,7 @@ import {
   type InfoModalType,
 } from "./capabilities-footer";
 import { Overlay } from "./overlay";
-import { apiRequest, requestError } from "../../lib/api";
+import { apiRequest, isNetworkError, requestError } from "../../lib/api";
 import { chatIdFromHref, chatPath, currentChatId, pushBrowserUrl, replaceBrowserUrl } from "../../lib/app-url";
 import {
   clearIntendedPage,
@@ -65,6 +65,46 @@ const INFO_CONTENT: Record<InfoModalType, { title: string; body: string }> = {
   },
 };
 
+function WorkspaceHydrationSkeleton({ authStatus }: { authStatus: string }) {
+  return (
+    <main
+      className="workspace-loader-screen workspace-hydration-screen"
+      role="status"
+      aria-live="polite"
+      data-auth-status={authStatus}
+    >
+      <div className="workspace-hydration-skeleton" aria-hidden="true">
+        <aside className="workspace-hydration-sidebar">
+          <span className="workspace-skeleton-block workspace-skeleton-logo" />
+          <span className="workspace-skeleton-block workspace-skeleton-nav" />
+          <span className="workspace-skeleton-block workspace-skeleton-nav short" />
+          <span className="workspace-skeleton-block workspace-skeleton-nav" />
+          <span className="workspace-skeleton-block workspace-skeleton-nav wide" />
+        </aside>
+        <section className="workspace-hydration-main">
+          <div className="workspace-hydration-topbar">
+            <span className="workspace-skeleton-block workspace-skeleton-pill" />
+          </div>
+          <div className="workspace-hydration-chat">
+            <span className="workspace-skeleton-block workspace-skeleton-title" />
+            <span className="workspace-skeleton-block workspace-skeleton-line" />
+            <span className="workspace-skeleton-block workspace-skeleton-line short" />
+            <span className="workspace-skeleton-block workspace-skeleton-bubble" />
+            <span className="workspace-skeleton-block workspace-skeleton-line" />
+          </div>
+          <div className="workspace-hydration-composer">
+            <span className="workspace-skeleton-block workspace-skeleton-composer-box" />
+          </div>
+        </section>
+      </div>
+      <div className="workspace-loader">
+        <span className="workspace-loader-spinner" aria-hidden="true" />
+        <span>Loading workspace…</span>
+      </div>
+    </main>
+  );
+}
+
 export function Workspace() {
   const router = useRouter();
   const pathname = usePathname();
@@ -97,7 +137,17 @@ export function Workspace() {
   const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">("dark");
   const { installed: pwaInstalled, promptInstall } = usePwaInstall();
   const end = useRef<HTMLDivElement>(null);
+  const chatStreamRef = useRef<HTMLDivElement>(null);
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const authStatusRef = useRef(w.authStatus);
+  authStatusRef.current = w.authStatus;
+  const hasRedirectedRef = useRef(false);
+  const redirectTargetRef = useRef<string | null>(null);
+  const pendingRedirectRef = useRef<string | null>(null);
+  const skipAuthCloseRedirectRef = useRef(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -106,6 +156,43 @@ export function Workspace() {
     }
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2400);
   }, []);
+
+  function navigateWorkspace(target: string): boolean {
+    if (typeof window === "undefined") return false;
+    if (authStatusRef.current === "loading") {
+      pendingRedirectRef.current = target;
+      return false;
+    }
+    const current = `${window.location.pathname}${window.location.search}`;
+    const currentPath = pathnameRef.current || window.location.pathname;
+    const targetPath = target.split(/[?#]/)[0] || "/";
+    if (current === target) return true;
+    if (targetPath === "/" && currentPath === "/") return true;
+    if (hasRedirectedRef.current && redirectTargetRef.current === target) return false;
+    hasRedirectedRef.current = true;
+    redirectTargetRef.current = target;
+    router.replace(target);
+    return true;
+  }
+
+  useEffect(() => {
+    if (!hasRedirectedRef.current) return;
+    const target = redirectTargetRef.current;
+    if (!target) return;
+    const targetPath = target.split(/[?#]/)[0] || "/";
+    if (pathname === targetPath) {
+      hasRedirectedRef.current = false;
+      redirectTargetRef.current = null;
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (w.authStatus === "loading") return;
+    const target = pendingRedirectRef.current;
+    if (!target) return;
+    pendingRedirectRef.current = null;
+    navigateWorkspace(target);
+  }, [w.authStatus, pathname]);
 
   function openSettings() {
     if (typeof window !== "undefined" && window.location.pathname !== "/settings") {
@@ -147,7 +234,7 @@ export function Workspace() {
       onLoginRoute || includeSavedReturn ? readIntendedPage() : current;
     clearIntendedPage();
     if (onLoginRoute || target !== current) {
-      router.replace(target);
+      navigateWorkspace(target);
     }
   }
 
@@ -381,26 +468,49 @@ export function Workspace() {
   }, [w.messages]);
 
   useEffect(() => {
-    void apiRequest<ImageModelsConfig>("/api/images/models", "")
-      .then((cfg) => {
+    let cancelled = false;
+    let retryTimer: number | null = null;
+    const loadImageModels = async (attempt: number) => {
+      try {
+        const cfg = await apiRequest<ImageModelsConfig>("/api/images/models", "");
+        if (cancelled) return;
+        w.setBackendReachable(true);
+        w.setNotice((prev) => (prev === "Backend reconnecting..." ? "" : prev));
         if (cfg && typeof cfg.gemini === "string" && typeof cfg.cloudflare === "string") {
           setImageModels(cfg);
         }
-      })
-      .catch(() => undefined);
+      } catch (err) {
+        if (cancelled) return;
+        if (isNetworkError(err) && attempt === 0) {
+          w.setNotice((prev) => prev || "Backend reconnecting...");
+          retryTimer = window.setTimeout(() => {
+            if (!cancelled) void loadImageModels(1);
+          }, 2000);
+        }
+      }
+    };
+    void loadImageModels(0);
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
   }, []);
 
   useEffect(() => {
-    if (!w.token) {
-      setCustomModels([]);
+    if (!w.token || !w.backendReachable) {
+      if (!w.token) setCustomModels([]);
       return;
     }
+    let cancelled = false;
     void apiRequest<CustomModelRecord[]>("/api/workspace/custom-models", w.token)
       .then((rows) => {
-        if (Array.isArray(rows)) setCustomModels(rows);
+        if (!cancelled && Array.isArray(rows)) setCustomModels(rows);
       })
       .catch(() => undefined);
-  }, [w.token]);
+    return () => {
+      cancelled = true;
+    };
+  }, [w.token, w.backendReachable]);
 
   useEffect(() => {
     if (pathname === "/login") setAuthModalMode((mode) => mode ?? "login");
@@ -615,23 +725,21 @@ export function Workspace() {
     }
   }
 
+  const onChatDeepLink = /^\/chat\/\d+\/?$/.test(pathname);
   const isEmptyHome =
     !w.messages.length &&
-    !(w.loading && w.account);
+    !(w.loading && w.account) &&
+    !(onChatDeepLink && w.sessionStatus === "unverified");
 
-  if (w.sessionStatus === "loading") {
-    return (
-      <main className="workspace-loader-screen" role="status" aria-live="polite">
-        <div className="workspace-loader">
-          <span className="workspace-loader-spinner" aria-hidden="true" />
-          <span>Loading workspace…</span>
-        </div>
-      </main>
-    );
+  if (w.authStatus === "loading") {
+    return <WorkspaceHydrationSkeleton authStatus={w.authStatus} />;
   }
 
   return (
-    <main className={`workspace-app ${sidebar ? "sidebar-open" : ""}`}>
+    <main
+      className={`workspace-app ${sidebar ? "sidebar-open" : ""}`}
+      data-auth-status={w.authStatus}
+    >
       {sidebar && (
         <button
           className="sidebar-backdrop"
@@ -810,6 +918,7 @@ export function Workspace() {
                         onSelectChatMode={() => setChatAgentMode("chat")}
                         onOpenVoiceMode={() => setVoice(true)}
                         onToast={showToast}
+                        onOpenPlugins={() => setView("plugins")}
                         openModelMenuSignal={openModelMenuSignal}
                         customModels={customModels}
                         onOpenAddModel={() => {
@@ -866,10 +975,18 @@ export function Workspace() {
               ) : (
                 <>
                   <div
+                    ref={chatStreamRef}
                     className="chat-stream"
                     aria-live="polite"
                     aria-busy={w.sending || w.loading}
                     style={{ overflowX: "auto" }}
+                    onScroll={() => {
+                      const el = chatStreamRef.current;
+                      if (!el) return;
+                      setShowScrollDown(
+                        el.scrollHeight - el.scrollTop - el.clientHeight > 120
+                      );
+                    }}
                   >
                     {w.loading && w.account && (
                       <p role="status">Loading conversation…</p>
@@ -909,7 +1026,22 @@ export function Workspace() {
                     <div ref={end} />
                   </div>
 
-                  <div className="composer-wrapper">
+                  <div className="composer-wrapper relative">
+                    {showScrollDown && (
+                      <button
+                        type="button"
+                        aria-label="Scroll to latest message"
+                        onClick={() =>
+                          end.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+                        }
+                        className="absolute -top-11 left-1/2 z-20 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-white/15 bg-[#171717]/90 text-neutral-200 shadow-lg backdrop-blur-md transition hover:bg-[#222222] hover:text-white"
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <polyline points="19 12 12 19 5 12" />
+                        </svg>
+                      </button>
+                    )}
                     {w.notice && (
                       <p className="workspace-notice" role="status">
                         {w.notice}{" "}
@@ -955,6 +1087,7 @@ export function Workspace() {
                       onSelectChatMode={() => setChatAgentMode("chat")}
                       onOpenVoiceMode={() => setVoice(true)}
                       onToast={showToast}
+                      onOpenPlugins={() => setView("plugins")}
                       openModelMenuSignal={openModelMenuSignal}
                       customModels={customModels}
                       onOpenAddModel={() => {
@@ -1283,13 +1416,18 @@ export function Workspace() {
         resolvedTheme={resolvedTheme}
         onClose={() => {
           setAuthModalMode(null);
+          if (skipAuthCloseRedirectRef.current) {
+            skipAuthCloseRedirectRef.current = false;
+            return;
+          }
           if (typeof window !== "undefined" && window.location.pathname === "/login") {
             const target = readIntendedPage();
             clearIntendedPage();
-            router.replace(target);
+            navigateWorkspace(target);
           }
         }}
         onAuthenticated={(token, user) => {
+          skipAuthCloseRedirectRef.current = true;
           w.setToken(token);
           w.setAccount(user);
           finishAuthNavigation(false);
@@ -1301,6 +1439,7 @@ export function Workspace() {
         open={voice}
         token={w.token}
         resolvedTheme={resolvedTheme}
+        messages={w.messages}
         lastReply={
           w.messages
             .filter((message) => message.role === "assistant")
@@ -1308,6 +1447,7 @@ export function Workspace() {
         }
         onClose={() => setVoice(false)}
         onSend={w.send}
+        onStop={w.stop}
       />
       <CreateProjectModal
         open={projectModalOpen}

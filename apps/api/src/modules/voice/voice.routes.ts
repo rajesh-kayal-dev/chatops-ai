@@ -29,10 +29,15 @@ voiceRouter.post("/stt", upload.single("audio"), async (req, res) => {
   res.json({ text, transcript: text, language_hint: hint });
 });
 voiceRouter.post("/tts", async (req, res) => {
-  const body = z.object({ text: z.string().trim().min(1).max(4000), voice_name: z.enum(["Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"]).default("Aoede") }).parse(req.body);
+  const body = z.object({
+    text: z.string().trim().min(1).max(4000),
+    voice_name: z.enum(["Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"]).default("Aoede"),
+    language: z.string().trim().max(20).optional(),
+  }).parse(req.body);
   const text = speechText(body.text);
   if (!text) throw new HttpError(400, "No speakable text remains after formatting cleanup.");
-  const cacheKey = `${body.voice_name}:${text}`;
+  const langKey = body.language ?? "auto";
+  const cacheKey = `${langKey}:${body.voice_name}:${text}`;
   const cached = ttsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     res.set({ "Content-Type": cached.mime, "X-Voice-Name": body.voice_name, "Cache-Control": "private, max-age=1800" }).send(cached.bytes);
