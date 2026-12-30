@@ -32,7 +32,7 @@ export function PageContextStrip({
             {tab?.title ?? "No active tab"}
           </p>
           <p className="truncate text-[10.5px] text-muted">
-            {tab?.url || "Open a webpage to capture read-only context."}
+            {tab?.url || "Open a webpage to capture context."}
           </p>
         </div>
         <button
@@ -54,7 +54,8 @@ export function PageContextStrip({
             </span>
             <span className="text-muted">
               {" "}
-              · {pageContext.text.length.toLocaleString()} characters captured
+              · {pageContext.elements.length} elements ·{" "}
+              {pageContext.text.length.toLocaleString()} chars
             </span>
           </p>
           <button

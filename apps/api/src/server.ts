@@ -1,6 +1,7 @@
 import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { checkDatabaseConnection, pool } from "./database/pool.js";
+import { attachBrowserAgentWebSocket } from "./modules/browser-agent/browser-agent.ws.js";
 
 function databaseFailureReason(error: unknown): string {
   if (error && typeof error === "object" && "code" in error) {
@@ -42,7 +43,8 @@ async function start(): Promise<void> {
   }
 
   console.log("PostgreSQL connected successfully");
-  app.listen(env.port, () => console.log(`ChatOps API listening on port ${env.port}`));
+  const server = app.listen(env.port, () => console.log(`ChatOps API listening on port ${env.port}`));
+  attachBrowserAgentWebSocket(server);
 }
 
 void start();
