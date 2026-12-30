@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { AuthedRequest, requireAuth } from "../../middleware/auth.js";
 import { HttpError } from "../../middleware/errors.js";
@@ -15,6 +16,14 @@ import {
 } from "./orchestrator.service.js";
 
 export const browserAgentRouter = Router();
+const browserAgentLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { detail: "Too many browser agent requests. Try again later." },
+});
+browserAgentRouter.use(browserAgentLimit);
 browserAgentRouter.use(requireAuth);
 
 const createTaskBodySchema = z.object({
