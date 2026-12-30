@@ -11,6 +11,7 @@ import { ragRouter } from "./modules/knowledge/rag.routes.js";
 import { voiceRouter } from "./modules/voice/voice.routes.js";
 import { workspaceRouter } from "./modules/workspace/workspace.routes.js";
 import { imagesRouter } from "./modules/images/images.routes.js";
+import { browserAgentRouter } from "./modules/browser-agent/browser-agent.routes.js";
 import { errorHandler } from "./middleware/errors.js";
 
 export const app = express();
@@ -24,7 +25,22 @@ const allowedOrigins = Array.from(
   ].filter(Boolean))
 );
 app.use(helmet());
-app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        origin.startsWith("chrome-extension://")
+      ) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json({ limit: "10mb" }));
 
 app.get("/", (_req, res) => res.json({ name: "ChatOps", message: "Welcome to ChatOps", version: "0.1.0" }));
@@ -38,5 +54,6 @@ app.use("/api/rag", ragRouter);
 app.use("/api/voice", voiceRouter);
 app.use("/api/workspace", workspaceRouter);
 app.use("/api/images", imagesRouter);
+app.use("/api/browser-agent", browserAgentRouter);
 
 app.use(errorHandler);
