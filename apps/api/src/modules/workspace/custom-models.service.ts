@@ -202,7 +202,7 @@ export async function getServerFreeAiModels(): Promise<ServerFreeAiModelRecord[]
     return cachedServerFreeAiModels.models;
   }
 
-  let discovered: DiscoveredModel[] = [];
+  let discovered: DiscoveredModel[];
   try {
     discovered = await listModels(env.freeAiBaseUrl, env.freeAiApiKey);
   } catch {
