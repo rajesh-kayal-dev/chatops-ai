@@ -1457,11 +1457,13 @@ a { color: inherit; }
   bottom: calc(100% + 8px);
 }
 .model-popover {
-  min-width: 248px;
+  min-width: 280px;
+  max-width: min(348px, calc(100vw - 24px));
   max-height: 360px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: 6px;
 }
 .model-popover[hidden] {
   display: none;
@@ -1470,35 +1472,97 @@ a { color: inherit; }
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: none;
+  overscroll-behavior: contain;
+  padding: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
 }
 .model-popover-scroll::-webkit-scrollbar {
-  display: none;
+  width: 5px;
+}
+.model-popover-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.model-popover-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-default);
 }
 .model-popover-footer {
   flex-shrink: 0;
+}
+.model-popover-footer .menu-separator {
+  margin: 4px 9px 5px;
+}
+.model-popover .menu-option {
+  min-height: 34px;
+  padding: 7px 9px;
+  gap: 16px;
+  border-radius: 8px;
+  line-height: 1.25;
+  align-items: center;
 }
 .model-option-name {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
-.model-pro-badge {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(234, 179, 8, 0.16);
-  color: #eab308;
+.model-option-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-popover .menu-meta {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-align: right;
+  white-space: nowrap;
+}
+.model-popover .menu-option:hover,
+.model-popover .menu-option:focus-visible {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-strong);
+}
+[data-theme="light"] .model-popover .menu-option:hover,
+[data-theme="light"] .model-popover .menu-option:focus-visible {
+  background-color: #eceae3;
+  color: #141412;
+}
+.model-popover .menu-option:hover .menu-meta,
+.model-popover .menu-option:focus-visible .menu-meta,
+.model-popover .menu-option.is-selected .menu-meta {
+  color: var(--text-secondary);
+}
+.model-popover .menu-option.is-selected {
+  background-color: #31312d;
+  color: var(--text-strong);
+}
+[data-theme="light"] .model-popover .menu-option.is-selected {
+  background-color: #e6e4dc;
+  color: #141412;
+}
+.model-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 9px 5px;
+  color: var(--text-muted);
   font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1;
   text-transform: uppercase;
+  user-select: none;
 }
-[data-theme="light"] .model-pro-badge {
-  background: rgba(180, 83, 9, 0.12);
-  color: #b45309;
-}
-.menu-option.is-paid {
-  opacity: 0.85;
+.model-section-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: var(--border-subtle);
 }
 
 /* Add Model (BYOK) Modal & Badge */
@@ -1535,15 +1599,6 @@ a { color: inherit; }
   color: #22c55e;
   font-size: 12px;
   font-weight: 500;
-}
-.model-byok-badge {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(59, 130, 246, 0.16);
-  color: #60a5fa;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
 }
 .add-model-trigger {
   color: var(--text-strong);

@@ -131,6 +131,7 @@ export function Workspace() {
   const [openModelMenuSignal, setOpenModelMenuSignal] = useState(0);
   const [addModelOpen, setAddModelOpen] = useState(false);
   const [customModels, setCustomModels] = useState<CustomModelRecord[]>([]);
+  const [serverFreeAiModels, setServerFreeAiModels] = useState<CustomModelRecord[]>([]);
   const [infoModal, setInfoModal] = useState<InfoModalType | null>(null);
   const [toast, setToast] = useState("");
   const [theme, setTheme] = useState<"dark" | "light" | "system">("dark");
@@ -511,6 +512,31 @@ export function Workspace() {
       cancelled = true;
     };
   }, [w.token, w.backendReachable]);
+
+  useEffect(() => {
+    if (!w.backendReachable) return;
+    let cancelled = false;
+    void apiRequest<CustomModelRecord[]>("/api/workspace/freeai-models", "")
+      .then((rows) => {
+        if (!cancelled && Array.isArray(rows)) setServerFreeAiModels(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [w.backendReachable]);
+
+  const mergedCustomModels = (() => {
+    const seen = new Set<string>();
+    const combined: CustomModelRecord[] = [];
+    for (const m of [...customModels, ...serverFreeAiModels]) {
+      const key = `${m.provider}:${m.model_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(m);
+    }
+    return combined;
+  })();
 
   useEffect(() => {
     if (pathname === "/login") setAuthModalMode((mode) => mode ?? "login");
@@ -920,7 +946,7 @@ export function Workspace() {
                         onToast={showToast}
                         onOpenPlugins={() => setView("plugins")}
                         openModelMenuSignal={openModelMenuSignal}
-                        customModels={customModels}
+                        customModels={mergedCustomModels}
                         selectedCustomModelId={w.selectedCustomModelId}
                         onSelectCustomModel={w.setSelectedCustomModelId}
                         onOpenAddModel={() => {
@@ -1091,7 +1117,7 @@ export function Workspace() {
                       onToast={showToast}
                       onOpenPlugins={() => setView("plugins")}
                       openModelMenuSignal={openModelMenuSignal}
-                      customModels={customModels}
+                      customModels={mergedCustomModels}
                       selectedCustomModelId={w.selectedCustomModelId}
                       onSelectCustomModel={w.setSelectedCustomModelId}
                       onOpenAddModel={() => {
@@ -1154,7 +1180,7 @@ export function Workspace() {
           setTheme={setTheme}
           onSignOut={w.signOut}
           onToast={showToast}
-          customModels={customModels}
+          customModels={mergedCustomModels}
           onOpenAddModel={() => setAddModelOpen(true)}
           onDeleteCustomModel={(id) => {
             setCustomModels((prev) => prev.filter((m) => m.id !== id));

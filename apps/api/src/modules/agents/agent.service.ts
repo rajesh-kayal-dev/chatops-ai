@@ -85,8 +85,28 @@ ${context ? `Document references: cite [filename, chunk N] or [Page N]. If the a
   const contents: Content[] = [...history, { role: "user", parts: [{ text: input.message }] }];
 
   if (input.customModelId) {
-    const customModel = await resolveUserCustomModel(input.userId, input.customModelId);
-    if (customModel.provider === "freeai") {
+    let providerConfig: { baseUrl: string; apiKey: string; model: string } | null = null;
+    if (input.customModelId.startsWith("freeai:")) {
+      if (!env.freeAiApiKey.trim()) {
+        throw new HttpError(400, "FreeAI is not configured on the server.");
+      }
+      providerConfig = {
+        baseUrl: env.freeAiBaseUrl,
+        apiKey: env.freeAiApiKey,
+        model: input.customModelId.slice("freeai:".length),
+      };
+    } else {
+      const customModel = await resolveUserCustomModel(input.userId, input.customModelId);
+      if (customModel.provider === "freeai") {
+        providerConfig = {
+          baseUrl: customModel.baseUrl || env.freeAiBaseUrl,
+          apiKey: customModel.apiKey,
+          model: customModel.modelId,
+        };
+      }
+    }
+
+    if (providerConfig) {
       const openAiMessages: OpenAICompatibleMessage[] = [
         { role: "system", content: system },
         ...history.map((item) => ({
@@ -95,11 +115,6 @@ ${context ? `Document references: cite [filename, chunk N] or [Page N]. If the a
         })),
         { role: "user", content: input.message },
       ];
-      const providerConfig = {
-        baseUrl: customModel.baseUrl || env.freeAiBaseUrl,
-        apiKey: customModel.apiKey,
-        model: customModel.modelId,
-      };
       if (emit) {
         let answer = "";
         for await (const delta of streamChat(providerConfig, {

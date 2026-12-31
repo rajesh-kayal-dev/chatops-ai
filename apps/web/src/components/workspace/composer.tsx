@@ -13,14 +13,16 @@ import type { Mode } from "./types";
 export type PresetOption = "Auto" | "Deep think" | "Quick answer" | "Balanced" | "Research";
 export type ModelName =
   | "Model"
+  | "Auto: reasoning"
+  | "Auto: best free for coding"
   | "Gemini 2.5 Flash"
-  | "Gemini 2.0 Flash"
   | "GPT-4o mini"
-  | "Gemini 2.5 Pro"
-  | "Claude 4 Sonnet"
-  | "Claude 4 Opus"
-  | "GPT-4.1"
-  | "o3";
+  | "Gemini 2.0 Flash"
+  | "Auto: fast"
+  | "nemotron-3.5-lightning-free"
+  | "glyph-cluster"
+  | "beam-contributor"
+  | "flint-v1.1";
 
 const PRESET_OPTIONS: PresetOption[] = [
   "Auto",
@@ -38,17 +40,72 @@ const PRESET_TO_MODE: Record<PresetOption, Mode> = {
   Research: "DeepThink",
 };
 
-const MODEL_OPTIONS: { name: ModelName; meta: string; paid?: boolean }[] = [
-  { name: "Model", meta: "Best match" },
-  { name: "Gemini 2.5 Flash", meta: "Free · Fast" },
-  { name: "Gemini 2.0 Flash", meta: "Free · Light" },
-  { name: "GPT-4o mini", meta: "Free · Quick" },
-  { name: "Gemini 2.5 Pro", meta: "Reasoning", paid: true },
-  { name: "Claude 4 Sonnet", meta: "Coding", paid: true },
-  { name: "Claude 4 Opus", meta: "Deep work", paid: true },
-  { name: "GPT-4.1", meta: "Flagship", paid: true },
-  { name: "o3", meta: "Advanced", paid: true },
+interface ModelOption {
+  name: ModelName;
+  meta: string;
+  freeAiModelId?: string;
+}
+
+const MODEL_OPTIONS: ModelOption[] = [
+  // Free models: best to worst capability.
+  {
+    name: "Auto: reasoning",
+    meta: "Reasoning",
+    freeAiModelId: "auto/reasoning:free",
+  },
+  {
+    name: "Auto: best free for coding",
+    meta: "Coding",
+    freeAiModelId: "auto/coding:free",
+  },
+  { name: "Gemini 2.5 Flash", meta: "Fast" },
+  { name: "GPT-4o mini", meta: "Quick Start" },
+  { name: "Gemini 2.0 Flash", meta: "Light" },
+  {
+    name: "Auto: fast",
+    meta: "Fast",
+    freeAiModelId: "auto/chat:free",
+  },
+  {
+    name: "nemotron-3.5-lightning-free",
+    meta: "Fast",
+    freeAiModelId: "cheaperinference/nemotron-3.5-lightning-free",
+  },
+  {
+    name: "glyph-cluster",
+    meta: "General",
+    freeAiModelId: "cheaperinference/glyph-cluster",
+  },
+  {
+    name: "beam-contributor",
+    meta: "General",
+    freeAiModelId: "cheaperinference/beam-contributor",
+  },
+  {
+    name: "flint-v1.1",
+    meta: "General",
+    freeAiModelId: "cheaperinference/flint-v1.1",
+  },
 ];
+
+const FREE_AI_MODEL_IDS = new Set(
+  MODEL_OPTIONS.flatMap((option) =>
+    option.freeAiModelId ? [option.freeAiModelId] : [],
+  ),
+);
+
+function resolveModelChoiceId(
+  option: ModelOption,
+  customModels: CustomModelRecord[],
+): string | null {
+  if (!option.freeAiModelId) return null;
+  const matched = customModels.find(
+    (model) =>
+      model.provider === "freeai" &&
+      model.model_id === option.freeAiModelId,
+  );
+  return matched?.id ?? `freeai:${option.freeAiModelId}`;
+}
 
 const CHECK_SVG = (
   <svg
@@ -463,6 +520,10 @@ export function PromptComposer({
       plugin.description.toLowerCase().includes(normalizedPluginSearch)
     );
   });
+  const extraCustomModels = customModels.filter(
+    (model) =>
+      !(model.provider === "freeai" && FREE_AI_MODEL_IDS.has(model.model_id)),
+  );
 
   function notifyPluginNotConnected(plugin: PluginCatalogItem) {
     onToast(
@@ -1030,40 +1091,44 @@ export function PromptComposer({
                 ) : (
                   <>
                     {MODEL_OPTIONS.map((m) => {
-                      const selected = selectedModel === m.name;
+                      const customModelId = resolveModelChoiceId(m, customModels);
+                      const selected = customModelId
+                        ? selectedCustomModelId === customModelId
+                        : !selectedCustomModelId && selectedModel === m.name;
                       return (
                         <button
                           key={m.name}
                           type="button"
-                          className={`menu-option${selected ? " is-selected" : ""}${m.paid ? " is-paid" : ""}`}
+                          className={`menu-option model-option${selected ? " is-selected" : ""}`}
                           role="menuitemradio"
                           aria-checked={selected}
                           data-model={m.name}
+                          data-model-group="free"
                           onClick={() => {
-                            if (m.paid) {
-                              setOpenMenu(null);
-                              onToast(`${m.name} requires a Pro plan — upgrade to unlock`);
-                              return;
-                            }
                             setSelectedModel(m.name);
-                            onSelectCustomModel?.(null);
+                            onSelectCustomModel?.(customModelId);
                             setOpenMenu(null);
                             modelBtnRef.current?.focus();
                           }}
                         >
                           <span className="model-option-name">
                             <span>{m.name}</span>
-                            {m.paid && <span className="model-pro-badge">Pro</span>}
                           </span>
                           <span className="menu-meta">{m.meta}</span>
                         </button>
                       );
                     })}
 
-                    {customModels.length > 0 && (
+                    {extraCustomModels.length > 0 && (
                       <>
-                        <div className="menu-separator" role="separator" />
-                        {customModels.map((cm) => {
+                        <div
+                          className="model-section-divider"
+                          role="separator"
+                          aria-label="Custom models"
+                        >
+                          <span aria-hidden="true">Custom</span>
+                        </div>
+                        {extraCustomModels.map((cm) => {
                           const selected =
                             selectedCustomModelId === cm.id ||
                             (!selectedCustomModelId && selectedModel === cm.display_name);
@@ -1071,9 +1136,10 @@ export function PromptComposer({
                             <button
                               key={cm.id}
                               type="button"
-                              className={`menu-option${selected ? " is-selected" : ""}`}
+                              className={`menu-option model-option${selected ? " is-selected" : ""}`}
                               role="menuitemradio"
                               aria-checked={selected}
+                              data-model-group="custom"
                               onClick={() => {
                                 setSelectedModel(cm.display_name);
                                 onSelectCustomModel?.(cm.id);
@@ -1083,7 +1149,6 @@ export function PromptComposer({
                             >
                               <span className="model-option-name">
                                 <span>{cm.display_name}</span>
-                                <span className="model-byok-badge">BYOK</span>
                               </span>
                               <span className="menu-meta">{cm.provider}</span>
                             </button>
