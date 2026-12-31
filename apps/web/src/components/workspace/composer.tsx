@@ -90,6 +90,8 @@ export interface PromptComposerProps {
   onOpenPlugins?: () => void;
   openModelMenuSignal?: number;
   customModels?: CustomModelRecord[];
+  selectedCustomModelId?: string | null;
+  onSelectCustomModel?: (id: string | null) => void;
   onOpenAddModel?: () => void;
 }
 
@@ -118,6 +120,8 @@ export function PromptComposer({
   onOpenPlugins,
   openModelMenuSignal,
   customModels = [],
+  selectedCustomModelId = null,
+  onSelectCustomModel,
   onOpenAddModel,
 }: PromptComposerProps) {
   const [openMenu, setOpenMenu] = useState<"attach" | "action" | "model" | null>(null);
@@ -1042,6 +1046,7 @@ export function PromptComposer({
                               return;
                             }
                             setSelectedModel(m.name);
+                            onSelectCustomModel?.(null);
                             setOpenMenu(null);
                             modelBtnRef.current?.focus();
                           }}
@@ -1059,7 +1064,9 @@ export function PromptComposer({
                       <>
                         <div className="menu-separator" role="separator" />
                         {customModels.map((cm) => {
-                          const selected = selectedModel === cm.display_name;
+                          const selected =
+                            selectedCustomModelId === cm.id ||
+                            (!selectedCustomModelId && selectedModel === cm.display_name);
                           return (
                             <button
                               key={cm.id}
@@ -1069,6 +1076,7 @@ export function PromptComposer({
                               aria-checked={selected}
                               onClick={() => {
                                 setSelectedModel(cm.display_name);
+                                onSelectCustomModel?.(cm.id);
                                 setOpenMenu(null);
                                 modelBtnRef.current?.focus();
                               }}

@@ -134,6 +134,7 @@ export function useWorkspace() {
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<Mode>("DeepThink");
   const [webTools, setWebTools] = useState(false);
+  const [selectedCustomModelId, setSelectedCustomModelId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
   // Explicit auth lifecycle used by route guards. "unauthenticated" also covers
@@ -661,8 +662,8 @@ export function useWorkspace() {
         } catch { /* ignore */ }
       }
       const payload = regenerate
-        ? { conversation_id: active, message_id: previous.at(-1)?.id, mode: effectiveMode, web_tools: webToolsSnapshot, response_language: responseLanguage }
-        : { message: question, conversation_id: active, mode: effectiveMode, web_tools: webToolsSnapshot, response_language: responseLanguage, ...(isVoice ? { voice: true } : {}) };
+        ? { conversation_id: active, message_id: previous.at(-1)?.id, mode: effectiveMode, web_tools: webToolsSnapshot, response_language: responseLanguage, ...(selectedCustomModelId ? { custom_model_id: selectedCustomModelId } : {}) }
+        : { message: question, conversation_id: active, mode: effectiveMode, web_tools: webToolsSnapshot, response_language: responseLanguage, ...(isVoice ? { voice: true } : {}), ...(selectedCustomModelId ? { custom_model_id: selectedCustomModelId } : {}) };
       const response = await apiFetch(`/api/chat/${regenerate ? "regenerate/stream" : "stream"}`, token, { ...json(payload), signal: controller.signal });
       await readChatStream(response, (event) => {
         if (controller.signal.aborted || turnIdRef.current !== myTurnId) return;
@@ -777,6 +778,6 @@ export function useWorkspace() {
     try { await apiRequest(`/api/rag/clear?conversation_id=${active}&filename=${encodeURIComponent(filename)}`, token, { method: "DELETE" }); setDocuments((current) => current.filter((item) => item.filename !== filename)); } catch (error) { report(error); }
   }
   function switchAccount(next: string) { if (busy.current) return; reset(); clearChatOrderState(true); setAccount(null); setConversations([]); setPins([]); setProjects(defaultProjects); localStorage.setItem("chatops_token", next); setToken(next); }
-  return { token, setToken, account, setAccount, authStatus, sessionStatus, retrySession, backendReachable, setBackendReachable, conversations, active, setActive, refresh, applyConversationTitle, moveConversationToProject, orderByGroup, setChatOrderGroup, messages, setMessages, draft, setDraft, mode, setMode, webTools, setWebTools, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => { turnIdRef.current += 1; request.current?.abort(); } };
+  return { token, setToken, account, setAccount, authStatus, sessionStatus, retrySession, backendReachable, setBackendReachable, conversations, active, setActive, refresh, applyConversationTitle, moveConversationToProject, orderByGroup, setChatOrderGroup, messages, setMessages, draft, setDraft, mode, setMode, webTools, setWebTools, selectedCustomModelId, setSelectedCustomModelId, notice, setNotice, loading, sending, toolStatus, actions, setActions, documents, pins, setPins, projects, setProjects, newChat, open, send, rename, remove, upload, clearDocument, signOut, switchAccount, stop: () => { turnIdRef.current += 1; request.current?.abort(); } };
 }
 export type WorkspaceState = ReturnType<typeof useWorkspace>;

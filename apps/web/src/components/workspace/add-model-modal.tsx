@@ -4,13 +4,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { Check, Eye, EyeOff, KeyRound, Loader2, X } from "lucide-react";
 import { apiRequest, requestError } from "../../lib/api";
 
-export type CustomModelProvider = "gemini" | "openai" | "anthropic";
+export type CustomModelProvider = "gemini" | "openai" | "anthropic" | "freeai";
 
 export interface CustomModelRecord {
   id: string;
   provider: CustomModelProvider;
   model_id: string;
   display_name: string;
+  base_url?: string | null;
   key_hint: string;
 }
 
@@ -27,10 +28,14 @@ interface AddModelModalProps {
   onRequireAuth?: () => void;
 }
 
+const DEFAULT_FREEAI_BASE_URL = "https://www.freeai.com/api/v1";
+const DEFAULT_FREEAI_MODEL = "auto/coding:free";
+
 const PROVIDER_LABELS: Record<CustomModelProvider, string> = {
   gemini: "Google Gemini",
   openai: "OpenAI",
   anthropic: "Anthropic Claude",
+  freeai: "FreeAI (OpenAI-compatible)",
 };
 
 export function AddModelModal({
@@ -42,6 +47,7 @@ export function AddModelModal({
 }: AddModelModalProps) {
   const [step, setStep] = useState<"key" | "verifying" | "select">("key");
   const [provider, setProvider] = useState<CustomModelProvider>("gemini");
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_FREEAI_BASE_URL);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [models, setModels] = useState<DiscoveredModel[]>([]);
@@ -52,6 +58,7 @@ export function AddModelModal({
   useEffect(() => {
     if (!open) {
       setStep("key");
+      setBaseUrl(DEFAULT_FREEAI_BASE_URL);
       setApiKey("");
       setShowKey(false);
       setModels([]);
@@ -97,11 +104,19 @@ export function AddModelModal({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, apiKey: trimmed }),
+          body: JSON.stringify({
+            provider,
+            apiKey: trimmed,
+            ...(provider === "freeai" ? { baseUrl: baseUrl.trim() } : {}),
+          }),
         }
       );
       setModels(res.models);
-      setSelectedModelId(res.models[0]?.id ?? "");
+      const preferred =
+        provider === "freeai"
+          ? res.models.find((m) => m.id === DEFAULT_FREEAI_MODEL)?.id
+          : undefined;
+      setSelectedModelId(preferred ?? res.models[0]?.id ?? "");
       setStep("select");
     } catch (err) {
       setError(requestError(err));
@@ -129,6 +144,7 @@ export function AddModelModal({
             apiKey: apiKey.trim(),
             modelId: selectedModelId,
             displayName,
+            ...(provider === "freeai" ? { baseUrl: baseUrl.trim() } : {}),
           }),
         }
       );
@@ -190,10 +206,27 @@ export function AddModelModal({
                 }}
               >
                 <option value="gemini">{PROVIDER_LABELS.gemini}</option>
+                <option value="freeai">{PROVIDER_LABELS.freeai}</option>
                 <option value="openai">{PROVIDER_LABELS.openai}</option>
                 <option value="anthropic">{PROVIDER_LABELS.anthropic}</option>
               </select>
             </label>
+
+            {provider === "freeai" && (
+              <label>
+                Base URL
+                <input
+                  type="url"
+                  className="auth-input"
+                  placeholder={DEFAULT_FREEAI_BASE_URL}
+                  value={baseUrl}
+                  onChange={(e) => {
+                    setBaseUrl(e.target.value);
+                    if (error) setError("");
+                  }}
+                />
+              </label>
+            )}
 
             <label>
               API Key
@@ -204,6 +237,8 @@ export function AddModelModal({
                   placeholder={
                     provider === "gemini"
                       ? "AIza..."
+                      : provider === "freeai"
+                      ? "fai_..."
                       : provider === "openai"
                       ? "sk-..."
                       : "sk-ant-..."
