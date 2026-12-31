@@ -1,10 +1,13 @@
 import { ProviderError, sseData } from "../gemini.js";
 
+export type AllowlistedProviderKey = "freeai_www" | "freeai_root" | "freeai_api";
+export type AllowedEndpointPath = "/models" | "/chat/completions";
+
 export interface OpenAICompatibleConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
-  allowLocalhost?: boolean;
+  fetchImpl?: typeof fetch;
 }
 
 export interface DiscoveredProviderModel {
@@ -61,13 +64,7 @@ function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
-const ALLOWLISTED_BASE_URLS: Record<string, string> = {
-  "https://www.freeai.com/api/v1": "https://www.freeai.com/api/v1",
-  "https://freeai.com/api/v1": "https://freeai.com/api/v1",
-  "https://api.freeai.com/v1": "https://api.freeai.com/v1",
-};
-
-export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string {
+function resolveProviderKey(rawUrl: string): AllowlistedProviderKey {
   const trimmed = stripTrailingSlashes(rawUrl.trim());
   let parsed: URL;
   try {
@@ -75,17 +72,56 @@ export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string
   } catch {
     throw new ProviderError(400, "Provider base URL is invalid.");
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new ProviderError(400, "Provider base URL must use http or https.");
+  if (parsed.username || parsed.password) {
+    throw new ProviderError(400, "Provider base URL must not contain credentials.");
   }
-  if (!allowLocalhost) {
-    const fixedUrl = ALLOWLISTED_BASE_URLS[trimmed];
-    if (!fixedUrl || isBlockedHost(parsed.hostname)) {
+  if (parsed.protocol !== "https:") {
+    throw new ProviderError(400, "Provider base URL must use https.");
+  }
+  if (parsed.pathname.includes("..") || isBlockedHost(parsed.hostname)) {
+    throw new ProviderError(400, "Provider base URL host is not allowlisted.");
+  }
+  switch (trimmed) {
+    case "https://www.freeai.com/api/v1":
+      return "freeai_www";
+    case "https://freeai.com/api/v1":
+      return "freeai_root";
+    case "https://api.freeai.com/v1":
+      return "freeai_api";
+    default:
       throw new ProviderError(400, "Provider base URL host is not allowlisted.");
-    }
-    return fixedUrl;
   }
-  return trimmed;
+}
+
+function buildEndpointUrl(
+  key: AllowlistedProviderKey,
+  endpointPath: AllowedEndpointPath,
+): URL {
+  let base: string;
+  switch (key) {
+    case "freeai_www":
+      base = "https://www.freeai.com/api/v1";
+      break;
+    case "freeai_root":
+      base = "https://freeai.com/api/v1";
+      break;
+    case "freeai_api":
+      base = "https://api.freeai.com/v1";
+      break;
+  }
+  return new URL(`${base}${endpointPath}`);
+}
+
+export function normalizeBaseUrl(rawUrl: string): string {
+  const key = resolveProviderKey(rawUrl);
+  switch (key) {
+    case "freeai_www":
+      return "https://www.freeai.com/api/v1";
+    case "freeai_root":
+      return "https://freeai.com/api/v1";
+    case "freeai_api":
+      return "https://api.freeai.com/v1";
+  }
 }
 
 export function filterChatModels(
@@ -135,24 +171,27 @@ export async function listModels(
   baseUrl: string,
   apiKey: string,
   signal?: AbortSignal,
-  options?: { allowLocalhost?: boolean },
+  options?: { fetchImpl?: typeof fetch },
 ): Promise<DiscoveredProviderModel[]> {
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new ProviderError(400, "API key is required.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(baseUrl, options?.allowLocalhost ?? false);
+  const key = resolveProviderKey(baseUrl);
+  const endpointUrl = buildEndpointUrl(key, "/models");
   const combined = buildCombinedSignal(signal, 12_000);
+  const fetcher = options?.fetchImpl ?? fetch;
 
   let response: Response;
   try {
-    response = await fetch(`${normalizedUrl}/models`, {
+    response = await fetcher(endpointUrl, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${trimmedKey}`,
         Accept: "application/json",
       },
+      redirect: "manual",
       signal: combined,
     });
   } catch (error) {
@@ -179,7 +218,7 @@ export async function verifyProviderKey(
   baseUrl: string,
   apiKey: string,
   signal?: AbortSignal,
-  options?: { allowLocalhost?: boolean },
+  options?: { fetchImpl?: typeof fetch },
 ): Promise<DiscoveredProviderModel[]> {
   const models = await listModels(baseUrl, apiKey, signal, options);
   if (!models.length) {
@@ -197,17 +236,20 @@ export async function sendChat(
     throw new ProviderError(401, "Provider API key is not configured.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(config.baseUrl, config.allowLocalhost ?? false);
+  const key = resolveProviderKey(config.baseUrl);
+  const endpointUrl = buildEndpointUrl(key, "/chat/completions");
   const combined = buildCombinedSignal(options.signal, 90_000);
+  const fetcher = config.fetchImpl ?? fetch;
 
   let response: Response;
   try {
-    response = await fetch(`${normalizedUrl}/chat/completions`, {
+    response = await fetcher(endpointUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${trimmedKey}`,
       },
+      redirect: "manual",
       body: JSON.stringify({
         model: config.model,
         messages: options.messages,
@@ -251,17 +293,20 @@ export async function* streamChat(
     throw new ProviderError(401, "Provider API key is not configured.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(config.baseUrl, config.allowLocalhost ?? false);
+  const key = resolveProviderKey(config.baseUrl);
+  const endpointUrl = buildEndpointUrl(key, "/chat/completions");
   const combined = buildCombinedSignal(options.signal, 90_000);
+  const fetcher = config.fetchImpl ?? fetch;
 
   let response: Response;
   try {
-    response = await fetch(`${normalizedUrl}/chat/completions`, {
+    response = await fetcher(endpointUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${trimmedKey}`,
       },
+      redirect: "manual",
       body: JSON.stringify({
         model: config.model,
         messages: options.messages,

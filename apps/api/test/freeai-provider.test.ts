@@ -99,11 +99,16 @@ test("filterChatModels excludes non-chat modalities, deduplicates, and caps at 1
   );
 });
 
-test("normalizeBaseUrl validates http/https and strips trailing slashes", () => {
+test("normalizeBaseUrl validates https allowlist and rejects SSRF targets", () => {
   assert.equal(
     normalizeBaseUrl("https://www.freeai.com/api/v1/"),
     "https://www.freeai.com/api/v1",
   );
+  assert.throws(() => normalizeBaseUrl("http://www.freeai.com/api/v1"), ProviderError);
+  assert.throws(() => normalizeBaseUrl("http://127.0.0.1:8000/v1"), ProviderError);
+  assert.throws(() => normalizeBaseUrl("https://169.254.169.254/latest/meta-data"), ProviderError);
+  assert.throws(() => normalizeBaseUrl("https://user:pass@www.freeai.com/api/v1"), ProviderError);
+  assert.throws(() => normalizeBaseUrl("https://evil.example.com/v1"), ProviderError);
   assert.throws(() => normalizeBaseUrl("javascript:alert(1)"), ProviderError);
   assert.throws(() => normalizeBaseUrl("not-a-url"), ProviderError);
 });
@@ -116,7 +121,15 @@ test("encryptApiKey and decryptApiKey round-trip with AES-256-GCM", () => {
 });
 
 test("listModels and verifyProviderKey authenticate via Bearer and sanitize errors", async () => {
-  const models = await verifyProviderKey(baseUrl, TEST_KEY, undefined, { allowLocalhost: true });
+  const freeAiUrl = "https://www.freeai.com/api/v1";
+  const localFetch: typeof fetch = (input, init) => {
+    const parsed = new URL(String(input));
+    return fetch(`${baseUrl}${parsed.pathname.replace(/^\/api\/v1/, "")}`, init);
+  };
+
+  const models = await verifyProviderKey(freeAiUrl, TEST_KEY, undefined, {
+    fetchImpl: localFetch,
+  });
   assert.deepEqual(models, [
     { id: "auto/coding:free", name: "Auto Coding" },
     { id: "auto/reasoning:free", name: "auto/reasoning:free" },
@@ -124,7 +137,10 @@ test("listModels and verifyProviderKey authenticate via Bearer and sanitize erro
 
   const badKey = "fai_wrong_key_123456";
   await assert.rejects(
-    () => listModels(baseUrl, badKey, undefined, { allowLocalhost: true }),
+    () =>
+      listModels(freeAiUrl, badKey, undefined, {
+        fetchImpl: localFetch,
+      }),
     (err: unknown) => {
       assert.ok(err instanceof ProviderError);
       assert.equal(err.status, 401);
@@ -135,9 +151,18 @@ test("listModels and verifyProviderKey authenticate via Bearer and sanitize erro
 });
 
 test("streamChat yields SSE deltas from OpenAI-compatible chat completions", async () => {
+  const localFetch: typeof fetch = (input, init) => {
+    const parsed = new URL(String(input));
+    return fetch(`${baseUrl}${parsed.pathname.replace(/^\/api\/v1/, "")}`, init);
+  };
   const chunks: string[] = [];
   for await (const delta of streamChat(
-    { baseUrl, apiKey: TEST_KEY, model: "auto/coding:free", allowLocalhost: true },
+    {
+      baseUrl: "https://www.freeai.com/api/v1",
+      apiKey: TEST_KEY,
+      model: "auto/coding:free",
+      fetchImpl: localFetch,
+    },
     { messages: [{ role: "user", content: "Hi" }] },
   )) {
     chunks.push(delta);
