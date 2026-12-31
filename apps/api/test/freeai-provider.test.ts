@@ -116,7 +116,7 @@ test("encryptApiKey and decryptApiKey round-trip with AES-256-GCM", () => {
 });
 
 test("listModels and verifyProviderKey authenticate via Bearer and sanitize errors", async () => {
-  const models = await verifyProviderKey(baseUrl, TEST_KEY);
+  const models = await verifyProviderKey(baseUrl, TEST_KEY, undefined, { allowLocalhost: true });
   assert.deepEqual(models, [
     { id: "auto/coding:free", name: "Auto Coding" },
     { id: "auto/reasoning:free", name: "auto/reasoning:free" },
@@ -124,7 +124,7 @@ test("listModels and verifyProviderKey authenticate via Bearer and sanitize erro
 
   const badKey = "fai_wrong_key_123456";
   await assert.rejects(
-    () => listModels(baseUrl, badKey),
+    () => listModels(baseUrl, badKey, undefined, { allowLocalhost: true }),
     (err: unknown) => {
       assert.ok(err instanceof ProviderError);
       assert.equal(err.status, 401);
@@ -137,7 +137,7 @@ test("listModels and verifyProviderKey authenticate via Bearer and sanitize erro
 test("streamChat yields SSE deltas from OpenAI-compatible chat completions", async () => {
   const chunks: string[] = [];
   for await (const delta of streamChat(
-    { baseUrl, apiKey: TEST_KEY, model: "auto/coding:free" },
+    { baseUrl, apiKey: TEST_KEY, model: "auto/coding:free", allowLocalhost: true },
     { messages: [{ role: "user", content: "Hi" }] },
   )) {
     chunks.push(delta);

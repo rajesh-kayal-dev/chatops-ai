@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { pool } from "../../database/pool.js";
@@ -16,6 +17,14 @@ import {
 } from "../conversations/conversation-order.js";
 
 export const workspaceRouter = Router();
+const workspaceLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { detail: "Too many workspace requests. Try again later." },
+});
+workspaceRouter.use(workspaceLimit);
 workspaceRouter.use(requireAuth);
 
 /* Pinned conversations */
@@ -248,6 +257,14 @@ workspaceRouter.patch("/inbox/:id/read", async (req: AuthedRequest, res, next) =
   } catch (error) { next(error); }
 });
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 /* Custom BYOK Models */
 const providerSchema = z.enum(["gemini", "openai", "anthropic", "freeai"]);
 const baseUrlSchema = z
@@ -258,11 +275,11 @@ const baseUrlSchema = z
   .refine((value) => {
     try {
       const parsed = new URL(value);
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
+      return parsed.protocol === "https:";
     } catch {
       return false;
     }
-  }, "Base URL must use http or https.");
+  }, "Base URL must use https.");
 
 workspaceRouter.get("/custom-models", async (req: AuthedRequest, res, next) => {
   try {
@@ -300,8 +317,10 @@ workspaceRouter.post("/custom-models", async (req: AuthedRequest, res, next) => 
     const keyHint = maskApiKey(body.apiKey);
     const resolvedBaseUrl =
       body.provider === "freeai"
-        ? (body.baseUrl ?? "https://www.freeai.com/api/v1").replace(/\/+$/, "")
-        : body.baseUrl?.replace(/\/+$/, "") ?? null;
+        ? stripTrailingSlashes(body.baseUrl ?? "https://www.freeai.com/api/v1")
+        : body.baseUrl
+          ? stripTrailingSlashes(body.baseUrl)
+          : null;
     const result = await pool.query(
       `INSERT INTO user_custom_models(id, user_id, provider, model_id, display_name, base_url, api_key_enc, key_hint)
        VALUES($1, $2, $3, $4, $5, $6, $7, $8)

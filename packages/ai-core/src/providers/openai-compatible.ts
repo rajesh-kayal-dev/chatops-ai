@@ -4,6 +4,7 @@ export interface OpenAICompatibleConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  allowLocalhost?: boolean;
 }
 
 export interface DiscoveredProviderModel {
@@ -29,8 +30,39 @@ const EXCLUDED_MODEL_PATTERN =
 const MAX_DISCOVERED_MODELS = 150;
 const REQUEST_TIMEOUT_MS = 20_000;
 
-export function normalizeBaseUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+function isBlockedHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) {
+    return true;
+  }
+  const match172 = host.match(/^172\.(\d+)\./);
+  if (match172) {
+    const second = Number(match172[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
+export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string {
+  const trimmed = stripTrailingSlashes(rawUrl.trim());
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -39,6 +71,9 @@ export function normalizeBaseUrl(rawUrl: string): string {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new ProviderError(400, "Provider base URL must use http or https.");
+  }
+  if (!allowLocalhost && isBlockedHost(parsed.hostname)) {
+    throw new ProviderError(400, "Provider base URL cannot target local or private networks.");
   }
   return trimmed;
 }
@@ -90,13 +125,14 @@ export async function listModels(
   baseUrl: string,
   apiKey: string,
   signal?: AbortSignal,
+  options?: { allowLocalhost?: boolean },
 ): Promise<DiscoveredProviderModel[]> {
   const trimmedKey = apiKey.trim();
   if (!trimmedKey) {
     throw new ProviderError(400, "API key is required.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(baseUrl);
+  const normalizedUrl = normalizeBaseUrl(baseUrl, options?.allowLocalhost ?? false);
   const combined = buildCombinedSignal(signal, 12_000);
 
   let response: Response;
@@ -133,8 +169,9 @@ export async function verifyProviderKey(
   baseUrl: string,
   apiKey: string,
   signal?: AbortSignal,
+  options?: { allowLocalhost?: boolean },
 ): Promise<DiscoveredProviderModel[]> {
-  const models = await listModels(baseUrl, apiKey, signal);
+  const models = await listModels(baseUrl, apiKey, signal, options);
   if (!models.length) {
     throw new ProviderError(400, "No compatible chat models found for this provider.");
   }
@@ -150,7 +187,7 @@ export async function sendChat(
     throw new ProviderError(401, "Provider API key is not configured.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(config.baseUrl);
+  const normalizedUrl = normalizeBaseUrl(config.baseUrl, config.allowLocalhost ?? false);
   const combined = buildCombinedSignal(options.signal, 90_000);
 
   let response: Response;
@@ -204,7 +241,7 @@ export async function* streamChat(
     throw new ProviderError(401, "Provider API key is not configured.");
   }
 
-  const normalizedUrl = normalizeBaseUrl(config.baseUrl);
+  const normalizedUrl = normalizeBaseUrl(config.baseUrl, config.allowLocalhost ?? false);
   const combined = buildCombinedSignal(options.signal, 90_000);
 
   let response: Response;
