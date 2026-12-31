@@ -246,7 +246,7 @@ export async function* streamChat(
   for await (const event of sseData(response.body)) {
     let parsed: {
       choices?: Array<{ delta?: { content?: unknown } }>;
-    } | null = null;
+    } | null;
     try {
       parsed = JSON.parse(event) as {
         choices?: Array<{ delta?: { content?: unknown } }>;
