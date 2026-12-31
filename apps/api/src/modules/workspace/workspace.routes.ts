@@ -6,6 +6,7 @@ import { pool } from "../../database/pool.js";
 import { requireAuth, AuthedRequest } from "../../middleware/auth.js";
 import {
   encryptApiKey,
+  getServerFreeAiModels,
   maskApiKey,
   verifyAndListModels,
 } from "./custom-models.service.js";
@@ -25,6 +26,13 @@ const workspaceLimit = rateLimit({
   message: { detail: "Too many workspace requests. Try again later." },
 });
 workspaceRouter.use(workspaceLimit);
+
+workspaceRouter.get("/freeai-models", async (_req, res, next) => {
+  try {
+    res.json(await getServerFreeAiModels());
+  } catch (error) { next(error); }
+});
+
 workspaceRouter.use(requireAuth);
 
 /* Pinned conversations */

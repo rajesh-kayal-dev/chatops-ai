@@ -12,8 +12,12 @@ import { fallbackConversationTitle, generateSmartConversationTitle, isPlaceholde
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
-const input = z.object({ message: z.string().trim().min(1).max(10_000), conversation_id: z.number().int().positive().optional(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), voice: z.boolean().optional(), custom_model_id: z.string().uuid().optional() });
-const regenerate = z.object({ conversation_id: z.number().int().positive(), message_id: z.number().int().positive(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), custom_model_id: z.string().uuid().optional() });
+const customModelIdSchema = z.union([
+  z.string().uuid(),
+  z.string().regex(/^freeai:[a-zA-Z0-9._:/-]+$/).max(160),
+]);
+const input = z.object({ message: z.string().trim().min(1).max(10_000), conversation_id: z.number().int().positive().optional(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), voice: z.boolean().optional(), custom_model_id: customModelIdSchema.optional() });
+const regenerate = z.object({ conversation_id: z.number().int().positive(), message_id: z.number().int().positive(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), custom_model_id: customModelIdSchema.optional() });
 
 function event(res: Response, value: object | string) { if (!res.destroyed) res.write(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`); }
 function failure(error: unknown) {

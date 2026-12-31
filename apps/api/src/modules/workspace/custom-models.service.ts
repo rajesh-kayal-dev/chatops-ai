@@ -4,7 +4,7 @@ import {
   createHash,
   randomBytes,
 } from "node:crypto";
-import { ProviderError, verifyProviderKey } from "@chatops/ai-core";
+import { listModels, ProviderError, verifyProviderKey } from "@chatops/ai-core";
 import { env } from "../../config/env.js";
 import { pool } from "../../database/pool.js";
 import { HttpError } from "../../middleware/errors.js";
@@ -180,4 +180,50 @@ export async function resolveUserCustomModel(
     baseUrl: row.base_url,
     apiKey: decryptApiKey(row.api_key_enc),
   };
+}
+
+export interface ServerFreeAiModelRecord {
+  id: string;
+  provider: "freeai";
+  model_id: string;
+  display_name: string;
+  key_hint: "server";
+}
+
+let cachedServerFreeAiModels: { expiresAt: number; models: ServerFreeAiModelRecord[] } | null = null;
+const SERVER_FREEAI_CACHE_TTL_MS = 5 * 60_000;
+
+export async function getServerFreeAiModels(): Promise<ServerFreeAiModelRecord[]> {
+  if (!env.freeAiApiKey.trim()) {
+    return [];
+  }
+  const now = Date.now();
+  if (cachedServerFreeAiModels && cachedServerFreeAiModels.expiresAt > now) {
+    return cachedServerFreeAiModels.models;
+  }
+
+  let discovered: DiscoveredModel[] = [];
+  try {
+    discovered = await listModels(env.freeAiBaseUrl, env.freeAiApiKey);
+  } catch {
+    discovered = [];
+  }
+
+  if (!discovered.length && env.freeAiDefaultModel.trim()) {
+    discovered = [{ id: env.freeAiDefaultModel.trim(), name: env.freeAiDefaultModel.trim() }];
+  }
+
+  const models: ServerFreeAiModelRecord[] = discovered.map((m) => ({
+    id: `freeai:${m.id}`,
+    provider: "freeai",
+    model_id: m.id,
+    display_name: m.name,
+    key_hint: "server",
+  }));
+
+  cachedServerFreeAiModels = {
+    expiresAt: now + SERVER_FREEAI_CACHE_TTL_MS,
+    models,
+  };
+  return models;
 }
