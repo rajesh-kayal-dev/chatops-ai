@@ -1,9 +1,19 @@
 import { z } from "zod";
-import { generate, stream, ProviderError, type Content, type Part } from "@chatops/ai-core";
+import {
+  generate,
+  sendChat,
+  stream,
+  streamChat,
+  ProviderError,
+  type Content,
+  type OpenAICompatibleMessage,
+  type Part,
+} from "@chatops/ai-core";
 import { env } from "../../config/env.js";
 import { HttpError } from "../../middleware/errors.js";
 import { findTool, tools, type ToolContext } from "./tools.js";
 import { retrieveContext } from "../knowledge/rag.service.js";
+import { resolveUserCustomModel } from "../workspace/custom-models.service.js";
 import type { StoredMessage } from "../conversations/conversations.repository.js";
 import {
   buildIntentReply,
@@ -12,7 +22,7 @@ import {
   streamTextWordByWord,
 } from "./intent.service.js";
 
-export interface AgentInput extends ToolContext { message: string; history: StoredMessage[]; mode: "DeepThink" | "Quick Answer" | "Balanced"; webTools: boolean; responseLanguage?: string; voice?: boolean; }
+export interface AgentInput extends ToolContext { message: string; history: StoredMessage[]; mode: "DeepThink" | "Quick Answer" | "Balanced"; webTools: boolean; responseLanguage?: string; voice?: boolean; customModelId?: string; }
 export type AgentEvent =
   | { type: "delta"; delta: string }
   | { type: "token"; token: string }
@@ -73,6 +83,42 @@ ${context ? `Document references: cite [filename, chunk N] or [Page N]. If the a
     history.unshift({ role: item.role === "assistant" ? "model" : "user", parts: [{ text: content }] });
   }
   const contents: Content[] = [...history, { role: "user", parts: [{ text: input.message }] }];
+
+  if (input.customModelId) {
+    const customModel = await resolveUserCustomModel(input.userId, input.customModelId);
+    if (customModel.provider === "freeai") {
+      const openAiMessages: OpenAICompatibleMessage[] = [
+        { role: "system", content: system },
+        ...history.map((item) => ({
+          role: (item.role === "model" ? "assistant" : "user") as "assistant" | "user",
+          content: item.parts.map((part) => part.text ?? "").join(""),
+        })),
+        { role: "user", content: input.message },
+      ];
+      const providerConfig = {
+        baseUrl: customModel.baseUrl || env.freeAiBaseUrl,
+        apiKey: customModel.apiKey,
+        model: customModel.modelId,
+      };
+      if (emit) {
+        let answer = "";
+        for await (const delta of streamChat(providerConfig, {
+          messages: openAiMessages,
+          signal: input.signal,
+        })) {
+          answer += delta;
+          emit({ type: "delta", delta });
+        }
+        if (!answer.trim()) throw new ProviderError(502, "Provider returned no answer.");
+        return answer;
+      }
+      return sendChat(providerConfig, {
+        messages: openAiMessages,
+        signal: input.signal,
+      });
+    }
+  }
+
   const declarations = input.webTools ? tools.map((item) => {
     const schema = z.toJSONSchema(item.schema, { io: "input" });
     delete schema.$schema;

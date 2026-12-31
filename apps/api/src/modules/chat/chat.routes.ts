@@ -12,8 +12,8 @@ import { fallbackConversationTitle, generateSmartConversationTitle, isPlaceholde
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
-const input = z.object({ message: z.string().trim().min(1).max(10_000), conversation_id: z.number().int().positive().optional(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), voice: z.boolean().optional() });
-const regenerate = z.object({ conversation_id: z.number().int().positive(), message_id: z.number().int().positive(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional() });
+const input = z.object({ message: z.string().trim().min(1).max(10_000), conversation_id: z.number().int().positive().optional(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), voice: z.boolean().optional(), custom_model_id: z.string().uuid().optional() });
+const regenerate = z.object({ conversation_id: z.number().int().positive(), message_id: z.number().int().positive(), mode: z.enum(["DeepThink", "Quick Answer", "Balanced"]).default("Balanced"), web_tools: z.boolean().default(true), response_language: z.string().trim().max(40).optional(), custom_model_id: z.string().uuid().optional() });
 
 function event(res: Response, value: object | string) { if (!res.destroyed) res.write(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`); }
 function failure(error: unknown) {
@@ -49,7 +49,7 @@ async function handle(req: AuthedRequest, res: Response, streaming: boolean, reg
       res.flushHeaders();
       heartbeat = setInterval(() => { if (!res.destroyed) res.write(": keep-alive\n\n"); }, 15_000);
     }
-    const answer = await runAgent({ userId: req.user!.id, conversationId: snapshot.conversationId, message, history, mode: body.mode, webTools: body.web_tools, responseLanguage: body.response_language, voice: "voice" in body ? body.voice : undefined, signal }, streaming ? (value) => event(res, value) : undefined);
+    const answer = await runAgent({ userId: req.user!.id, conversationId: snapshot.conversationId, message, history, mode: body.mode, webTools: body.web_tools, responseLanguage: body.response_language, voice: "voice" in body ? body.voice : undefined, customModelId: body.custom_model_id, signal }, streaming ? (value) => event(res, value) : undefined);
     signal.throwIfAborted();
 
     const shouldGenerateTitle = !regeneration && (!snapshot.conversationId || isPlaceholderConversationTitle(snapshot.title));

@@ -921,6 +921,8 @@ export function Workspace() {
                         onOpenPlugins={() => setView("plugins")}
                         openModelMenuSignal={openModelMenuSignal}
                         customModels={customModels}
+                        selectedCustomModelId={w.selectedCustomModelId}
+                        onSelectCustomModel={w.setSelectedCustomModelId}
                         onOpenAddModel={() => {
                           if (!w.token) {
                             setAuthModalMode("login");
@@ -1090,6 +1092,8 @@ export function Workspace() {
                       onOpenPlugins={() => setView("plugins")}
                       openModelMenuSignal={openModelMenuSignal}
                       customModels={customModels}
+                      selectedCustomModelId={w.selectedCustomModelId}
+                      onSelectCustomModel={w.setSelectedCustomModelId}
                       onOpenAddModel={() => {
                         if (!w.token) {
                           setAuthModalMode("login");
@@ -1407,6 +1411,7 @@ export function Workspace() {
             model,
             ...prev.filter((m) => m.id !== model.id),
           ]);
+          w.setSelectedCustomModelId(model.id);
           showToast(`${model.display_name} added to your models`);
         }}
       />

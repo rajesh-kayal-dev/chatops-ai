@@ -249,12 +249,25 @@ workspaceRouter.patch("/inbox/:id/read", async (req: AuthedRequest, res, next) =
 });
 
 /* Custom BYOK Models */
-const providerSchema = z.enum(["gemini", "openai", "anthropic"]);
+const providerSchema = z.enum(["gemini", "openai", "anthropic", "freeai"]);
+const baseUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(512)
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Base URL must use http or https.");
 
 workspaceRouter.get("/custom-models", async (req: AuthedRequest, res, next) => {
   try {
     const result = await pool.query(
-      "SELECT id, provider, model_id, display_name, key_hint, created_at FROM user_custom_models WHERE user_id=$1 ORDER BY created_at DESC",
+      "SELECT id, provider, model_id, display_name, base_url, key_hint, created_at FROM user_custom_models WHERE user_id=$1 ORDER BY created_at DESC",
       [req.user!.id],
     );
     res.json(result.rows);
@@ -266,8 +279,9 @@ workspaceRouter.post("/custom-models/verify", async (req: AuthedRequest, res, ne
     const body = z.object({
       provider: providerSchema,
       apiKey: z.string().trim().min(6).max(512),
+      baseUrl: baseUrlSchema.optional(),
     }).parse(req.body);
-    const models = await verifyAndListModels(body.provider, body.apiKey);
+    const models = await verifyAndListModels(body.provider, body.apiKey, body.baseUrl);
     res.json({ valid: true, models });
   } catch (error) { next(error); }
 });
@@ -279,17 +293,22 @@ workspaceRouter.post("/custom-models", async (req: AuthedRequest, res, next) => 
       apiKey: z.string().trim().min(6).max(512),
       modelId: z.string().trim().min(1).max(120),
       displayName: z.string().trim().min(1).max(120),
+      baseUrl: baseUrlSchema.optional(),
     }).parse(req.body);
     const id = randomUUID();
     const encrypted = encryptApiKey(body.apiKey);
     const keyHint = maskApiKey(body.apiKey);
+    const resolvedBaseUrl =
+      body.provider === "freeai"
+        ? (body.baseUrl ?? "https://www.freeai.com/api/v1").replace(/\/+$/, "")
+        : body.baseUrl?.replace(/\/+$/, "") ?? null;
     const result = await pool.query(
-      `INSERT INTO user_custom_models(id, user_id, provider, model_id, display_name, api_key_enc, key_hint)
-       VALUES($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO user_custom_models(id, user_id, provider, model_id, display_name, base_url, api_key_enc, key_hint)
+       VALUES($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (user_id, provider, model_id)
-       DO UPDATE SET display_name=EXCLUDED.display_name, api_key_enc=EXCLUDED.api_key_enc, key_hint=EXCLUDED.key_hint
-       RETURNING id, provider, model_id, display_name, key_hint, created_at`,
-      [id, req.user!.id, body.provider, body.modelId, body.displayName, encrypted, keyHint],
+       DO UPDATE SET display_name=EXCLUDED.display_name, base_url=EXCLUDED.base_url, api_key_enc=EXCLUDED.api_key_enc, key_hint=EXCLUDED.key_hint
+       RETURNING id, provider, model_id, display_name, base_url, key_hint, created_at`,
+      [id, req.user!.id, body.provider, body.modelId, body.displayName, resolvedBaseUrl, encrypted, keyHint],
     );
     res.status(201).json(result.rows[0]);
   } catch (error) { next(error); }

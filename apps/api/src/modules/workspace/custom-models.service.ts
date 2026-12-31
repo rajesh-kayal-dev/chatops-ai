@@ -1,12 +1,28 @@
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from "node:crypto";
+import { ProviderError, verifyProviderKey } from "@chatops/ai-core";
 import { env } from "../../config/env.js";
+import { pool } from "../../database/pool.js";
 import { HttpError } from "../../middleware/errors.js";
 
-export type ModelProvider = "gemini" | "openai" | "anthropic";
+export type ModelProvider = "gemini" | "openai" | "anthropic" | "freeai";
 
 export interface DiscoveredModel {
   id: string;
   name: string;
+}
+
+export interface ResolvedCustomModel {
+  id: string;
+  provider: ModelProvider;
+  modelId: string;
+  displayName: string;
+  baseUrl: string | null;
+  apiKey: string;
 }
 
 function deriveKey(): Buffer {
@@ -22,6 +38,23 @@ export function encryptApiKey(plaintext: string): string {
   return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
 }
 
+export function decryptApiKey(encoded: string): string {
+  const parts = encoded.split(":");
+  if (parts.length !== 3) {
+    throw new HttpError(500, "Stored provider credentials are invalid.");
+  }
+  try {
+    const iv = Buffer.from(parts[0], "hex");
+    const tag = Buffer.from(parts[1], "hex");
+    const encrypted = Buffer.from(parts[2], "hex");
+    const decipher = createDecipheriv("aes-256-gcm", deriveKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+  } catch {
+    throw new HttpError(500, "Could not decrypt stored provider credentials.");
+  }
+}
+
 export function maskApiKey(apiKey: string): string {
   if (apiKey.length <= 8) return "••••";
   return `${apiKey.slice(0, 4)}…${apiKey.slice(-4)}`;
@@ -29,7 +62,8 @@ export function maskApiKey(apiKey: string): string {
 
 export async function verifyAndListModels(
   provider: ModelProvider,
-  apiKey: string
+  apiKey: string,
+  baseUrl?: string,
 ): Promise<DiscoveredModel[]> {
   const trimmed = apiKey.trim();
   if (!trimmed) {
@@ -37,6 +71,11 @@ export async function verifyAndListModels(
   }
 
   try {
+    if (provider === "freeai") {
+      const endpoint = baseUrl?.trim() || env.freeAiBaseUrl;
+      return await verifyProviderKey(endpoint, trimmed);
+    }
+
     if (provider === "gemini") {
       const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(trimmed)}`;
       const res = await fetch(url, { signal: AbortSignal.timeout(12_000) });
@@ -104,6 +143,41 @@ export async function verifyAndListModels(
     return models;
   } catch (error) {
     if (error instanceof HttpError) throw error;
+    if (error instanceof ProviderError) {
+      throw new HttpError(error.status, error.message);
+    }
     throw new HttpError(502, "Could not verify API key with the provider. Please try again.");
   }
+}
+
+export async function resolveUserCustomModel(
+  userId: number,
+  customModelId: string,
+): Promise<ResolvedCustomModel> {
+  const result = await pool.query<{
+    id: string;
+    provider: ModelProvider;
+    model_id: string;
+    display_name: string;
+    base_url: string | null;
+    api_key_enc: string;
+  }>(
+    `SELECT id, provider, model_id, display_name, base_url, api_key_enc
+     FROM user_custom_models
+     WHERE id = $1 AND user_id = $2`,
+    [customModelId, userId],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new HttpError(404, "Selected custom model was not found.");
+  }
+
+  return {
+    id: row.id,
+    provider: row.provider,
+    modelId: row.model_id,
+    displayName: row.display_name,
+    baseUrl: row.base_url,
+    apiKey: decryptApiKey(row.api_key_enc),
+  };
 }
