@@ -61,6 +61,12 @@ function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
+const ALLOWED_PROVIDER_HOSTS = new Set([
+  "www.freeai.com",
+  "freeai.com",
+  "api.freeai.com",
+]);
+
 export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string {
   const trimmed = stripTrailingSlashes(rawUrl.trim());
   let parsed: URL;
@@ -72,8 +78,10 @@ export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new ProviderError(400, "Provider base URL must use http or https.");
   }
-  if (!allowLocalhost && isBlockedHost(parsed.hostname)) {
-    throw new ProviderError(400, "Provider base URL cannot target local or private networks.");
+  if (!allowLocalhost) {
+    if (isBlockedHost(parsed.hostname) || !ALLOWED_PROVIDER_HOSTS.has(parsed.hostname.toLowerCase())) {
+      throw new ProviderError(400, "Provider base URL host is not allowlisted.");
+    }
   }
   return trimmed;
 }
