@@ -61,11 +61,11 @@ function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
-const ALLOWED_PROVIDER_HOSTS = new Set([
-  "www.freeai.com",
-  "freeai.com",
-  "api.freeai.com",
-]);
+const ALLOWLISTED_BASE_URLS: Record<string, string> = {
+  "https://www.freeai.com/api/v1": "https://www.freeai.com/api/v1",
+  "https://freeai.com/api/v1": "https://freeai.com/api/v1",
+  "https://api.freeai.com/v1": "https://api.freeai.com/v1",
+};
 
 export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string {
   const trimmed = stripTrailingSlashes(rawUrl.trim());
@@ -79,9 +79,11 @@ export function normalizeBaseUrl(rawUrl: string, allowLocalhost = false): string
     throw new ProviderError(400, "Provider base URL must use http or https.");
   }
   if (!allowLocalhost) {
-    if (isBlockedHost(parsed.hostname) || !ALLOWED_PROVIDER_HOSTS.has(parsed.hostname.toLowerCase())) {
+    const fixedUrl = ALLOWLISTED_BASE_URLS[trimmed];
+    if (!fixedUrl || isBlockedHost(parsed.hostname)) {
       throw new ProviderError(400, "Provider base URL host is not allowlisted.");
     }
+    return fixedUrl;
   }
   return trimmed;
 }
